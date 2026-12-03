@@ -28,7 +28,7 @@ export function highwayIncident(game,kind) {
     return {...p,active:true,id:B.capacity+i,serial:-10-i,kind:kindId,direction:blocked,dx:Math.sin(angle),dz:Math.cos(angle),speed:0,
       length:def.length,width:def.width,turn:0,runnerAt:null,broken:kind==='repair'?duration:0,crashLeft:kind==='crash'?duration:0};
   });
-  return {kind,blocked,clearance:0,remaining:duration,duration,phase:'closed',requested:null,vehicles};
+  return {kind,blocked,clearance:0,reopenedAt:-Infinity,remaining:duration,duration,phase:'closed',requested:null,vehicles};
 }
 
 export function highwayRoute(game,direction){
@@ -70,7 +70,7 @@ export function updateConvoy(game,dt){
       car.dx=Math.sin(angle);car.dz=Math.cos(angle);
     }
     if(h.clearance<1)return;
-    h.phase='open';
+    h.phase='open';h.reopenedAt=game.time;
     for(const obstacle of h.vehicles)obstacle.active=false;
     for(const car of game.vehicles)if(car.active&&!car.committed){
       car.route=highwayRoute(game,car.direction);sample(car.route,car.s,car);

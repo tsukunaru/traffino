@@ -7,6 +7,16 @@ import { Progress } from '../src/progress.js';
 
 function tick(g,seconds) { for(let i=0;i<Math.ceil(seconds*60)&&g.running;i++)g.tick(); }
 
+test('a queue cannot time out while the recovery crew controls both signals',()=>{
+  const g=new Simulation({mode:'highway',director:false}),lane=g.lanes[0];
+  for(const car of g.vehicles.filter(v=>v.active&&v.direction===0)){car.held=true;car.length=10;lane.push(car);}
+  g.queues[0].jam=g.jamLimit-.1;g.highway.phase='draining';
+  g.updateQueues(1);assert.ok(g.running);
+  g.highway.phase='open';g.highway.reopenedAt=g.time;g.signal(0,true);
+  g.updateQueues(1);assert.ok(g.running);
+  g.time+=3;g.updateQueues(1);assert.equal(g.reason,'jam');
+});
+
 test('opposite requests wait for the tail, are cancellable, and clearance restores normal lanes',()=>{
   const g=new Simulation({mode:'highway',incident:'crash',seed:902,director:false});
   const h=g.highway, first=g.vehicles[0], opposite=g.vehicles[2];

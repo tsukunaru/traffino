@@ -225,7 +225,7 @@ class App {
   }
   photoSetting(key,value) {if(key==='subject'){
       this.view.photoSubject=[null,'officer','street','incident'][value];this.view.zoom=value===1?9:value===2?6:value===3?4:1;
-      this.view.baseAngle=value===1?this.view.heroAngle-.15:value===2?-2.7:value===3?this.view.incidentAngle:0;this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
+      this.view.baseAngle=value===1?this.view.heroAngle-.15:value===2?.62:value===3?this.view.incidentAngle:0;this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
     }else if(key==='filter'){this.photoFilter=value;this.view.host.style.filter=['','sepia(.15) saturate(1.12)','hue-rotate(12deg) saturate(.85)'][value]??'';}else if(key==='angle')this.view.baseAngle=value;else this.view.zoom=value;this.view.resize();}
   key(e) {
     if((e.ctrlKey&&!(this.screen==='gameplay'&&this.progress.data.settings.pedKey==='Control'))||e.metaKey||e.altKey||e.repeat||(e.code!=='Escape'&&e.target.closest('input,select,textarea')))return;
@@ -296,10 +296,11 @@ class App {
     }
     const visible=this.game&&['gameplay','paused','results','photo','incident'].includes(this.screen)?this.game:this.demo;
     const v=this.view, movingCamera=Math.abs(v.zoom-v.currentZoom)>.0001||Math.abs(v.baseAngle+.42-v.cameraAngle)>.0001;
+    const refreshHUD=v.dirty||movingCamera||now-this.lastHUD>90;
     if(visible&&!document.hidden&&(v.dirty||movingCamera||['gameplay','menu','brief','photo','incident','postView'].includes(this.screen))){
       v.dirty=false;v.render(visible,elapsed,this.viewSettings());
     }
-    if(now-this.lastHUD>90){this.lastHUD=now;this.ui.updateHUD();}
+    if(refreshHUD){this.lastHUD=now;this.ui.updateHUD();}
     this.cpuMs=(this.cpuMs??0)*.95+(performance.now()-cpuStart)*.05;
     requestAnimationFrame(this.animate);
   }

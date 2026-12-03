@@ -11,12 +11,14 @@ import { BALANCE,VEHICLES,INTERSECTIONS } from '../src/config.js';
 
 const release=process.argv.includes('--release'),production=process.argv.includes('--production')||release,art=process.argv.includes('--art');
 const desktop=process.env.TRAFFINO_TEST_EXE,hardware=process.argv.includes('--gpu');
+const native=hardware||process.argv.includes('--native');
+const renderEnvironment=native?'Chromium / ANGLE D3D11 requested':'Chromium / SwiftShader requested';
 if (!desktop) await buildGame(!production);await mkdir('artifacts',{recursive:true});
 const root=resolve('dist'),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;if(path==='/sdk.js'){res.writeHead(200,{'content-type':'text/javascript'});res.end('/* local fallback */');return;}if(path==='/favicon.ico'){res.writeHead(204);res.end();return;}const file=resolve(root,'.'+(path==='/'?'/index.html':decodeURIComponent(path)));if(!file.startsWith(root+sep))throw Error('path');res.writeHead(200,{'content-type':mime[extname(file)]??'text/plain','cache-control':'no-store'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
 if (!desktop) await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=desktop?null:`http://127.0.0.1:${server.address().port}/`,profile=await mkdtemp(join(tmpdir(),'traffino-qa-'));
-const chrome=spawn(desktop||process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[...(desktop?['--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion']:['--headless=new']),'--no-first-run','--no-default-browser-check',...(hardware?['--use-angle=d3d11']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--remote-debugging-port=0',`--user-data-dir=${profile}`,...(desktop?[]:['about:blank'])],{windowsHide:true,stdio:'ignore'});
+const chrome=spawn(desktop||process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[...(desktop?['--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion']:['--headless=new']),'--no-first-run','--no-default-browser-check',...(native?['--use-angle=d3d11']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--remote-debugging-port=0',`--user-data-dir=${profile}`,...(desktop?[]:['about:blank'])],{windowsHide:true,stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let socket,cdp,evaluate;const errors=[],checks=[];
 try {
   let endpoint;
@@ -237,7 +239,7 @@ try {
     check('district is restored on return',await evaluate('__traffino.view.map.id===__traffino.demo.map.id'));
     await click('[data-action="dispatch"]');await click('[data-action="takeDispatch"][data-value="crash"]');
     await evaluate(`(()=>{const a=__traffino;a.pause.set('capture',true);const g=a.game,v=a.view;
-      g.command({type:'toggle',direction:0});v.baseAngle=.37;v.cameraAngle=.79;v.currentZoom=v.zoom=1.28;v.setProjection();
+      g.director=false;g.command({type:'toggle',direction:0});v.baseAngle=.37;v.cameraAngle=.79;v.currentZoom=v.zoom=1.28;v.setProjection();
       const movie=document.createElement('canvas');movie.width=960;movie.height=540;
       const ctx=movie.getContext('2d'),stream=movie.captureStream(0),track=stream.getVideoTracks()[0],chunks=[];
       const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:1800000});
@@ -282,8 +284,9 @@ try {
     await wait('Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');await shot('collision-scene','webp');
     await evaluate(`(()=>{const a=__traffino,g=a.game;g.director=false;g.clearTraffic();a.show('photo');document.querySelector('#app').classList.add('photo-hidden');const kinds=Object.keys(a.view.models);kinds.forEach((kind,i)=>{const v=g.spawn(i%4,kind,i%3);if(v){v.s=30;v.x=[-1.8,14,1.8,-14][i%4]+(i%4%2?Math.floor(i/4)*4:0);v.z=[-14,-1.8,14,1.8][i%4]+(i%4%2?0:Math.floor(i/4)*4);v.dx=i%4===1?-1:i%4===3?1:0;v.dz=i%4===0?1:i%4===2?-1:0;v.speed=4;}});g.waitingPeople=[3,2,1,2];g.people[0].active=true;Object.assign(g.people[0],{x:1,z:-6.8,t:.5,direction:0});g.signals[0]=true;g.signals[2]=true;})()`);
     for(const [subject,name] of [[1,'officer'],[2,'residents']]){
-      await evaluate(`(()=>{const a=__traffino;a.photoSetting('subject',${subject});a.game.timeOfDay=.41;a.game.time=7.1;if(${subject}===1){a.view.event('directionOpened',{direction:0});a.game.time+=.48;a.view.heroAngle=a.view.heroFacing;a.view.baseAngle=a.view.heroFacing-.16;}else a.view.baseAngle=.50;document.querySelector('#app').classList.add('photo-hidden');})()`);
-      await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.035');
+      await evaluate(`(()=>{const a=__traffino;a.photoSetting('subject',${subject});a.game.timeOfDay=.41;a.game.time=7.1;if(${subject}===1){a.view.event('directionOpened',{direction:0});a.game.time+=.48;a.view.heroAngle=a.view.heroFacing;a.view.baseAngle=a.view.heroFacing-.16;}document.querySelector('#app').classList.add('photo-hidden');})()`);
+      await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.035&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.015');
+      if(name==='residents')check('street portrait keeps pavement in front of the camera at the lower edge',await evaluate(`(()=>{const v=__traffino.view;v.roadRay.setFromCamera({x:0,y:-1},v.camera);return v.roadRay.ray.intersectPlane(v.roadPlane,v.projected)!==null;})()`));
       await shot('model-'+name,'webp');
     }
     await evaluate('__traffino.photoSetting("subject",0);document.querySelector("#app").classList.add("photo-hidden")');
@@ -306,7 +309,7 @@ try {
     check('low quality reduces triangles',budgets[0].triangles<budgets[1].triangles);
     const memory=await evaluate(`(()=>{const a=__traffino,v=a.view,g=a.game,maps=${JSON.stringify(INTERSECTIONS)};v.currentZoom=v.zoom=1;v.cameraAngle=.42;v.baseAngle=0;v.setProjection();v.vehiclePreviews();const counts=[];for(let i=0;i<24;i++){v.setMap(maps[i%2]);v.render(g,.016,a.viewSettings());if(i%2)counts.push({...v.renderer.info.memory});}return counts;})()`);check(`district swaps and previews keep GPU resources bounded: ${JSON.stringify([memory[0],memory.at(-1)])}`,memory.at(-1).geometries<=memory[0].geometries+1&&memory.at(-1).textures<=memory[0].textures+1);
     check('audio unlocked from input',await evaluate('__traffino.audio.ctx?.state==="running"'));await evaluate('__traffino.externalPause("focus",true)');await sleep(100);check('all audio suspended on focus loss',await evaluate('__traffino.audio.ctx.state==="suspended"'));
-    check('art no console exceptions',!errors.length);await writeFile('artifacts/visual-report.json',JSON.stringify({checks,budgets,errors,environment:'Chrome headless / SwiftShader, not real hardware FPS'},null,2));console.log('Visual PASS: '+checks.length+' checks');
+    check('art no console exceptions',!errors.length);await writeFile('artifacts/visual-report.json',JSON.stringify({checks,budgets,errors,environment:renderEnvironment},null,2));console.log('Visual PASS: '+checks.length+' checks');
   }else{
   await shot(production?'production-menu':'desktop-menu');
   for(const [w,h] of [[320,568],[390,844],[568,320],[844,390]]){
@@ -439,7 +442,7 @@ try {
     await viewport(1280,720);await evaluate('window.__setItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw Error("storage blocked")};');await click('[data-action="play"][data-value="endless"]');await wait('document.querySelector("#road-0")');check('blocked local storage preserves playable UI',await evaluate('document.querySelector("#toast").textContent.includes("save")'));await evaluate('Storage.prototype.setItem=window.__setItem');
   }
   await cdp('Page.navigate',{url:url+'?local'});await wait('document.querySelector(".hero")');check('menu without platform SDK',await evaluate('typeof YaGames==="undefined"'));await click('[data-action="continue"]');await enterShift();await wait('document.querySelector("#road-0")');checks.push('gameplay without platform SDK');
-  check('no console exceptions',errors.length===0);await writeFile(`artifacts/browser-${release?'release':production?'production':'development'}${process.env.CHROME_PATH?.includes('msedge')?'-edge':''}.json`,JSON.stringify({date:new Date().toISOString(),checks,errors,renderer:'Chromium headless / SwiftShader; layout and behavior verification, not physical GPU profiling'},null,2));console.log(`Browser ${production?'production':'development'} PASS: ${checks.length} checks`);
+  check('no console exceptions',errors.length===0);await writeFile(`artifacts/browser-${release?'release':production?'production':'development'}${process.env.CHROME_PATH?.includes('msedge')?'-edge':''}.json`,JSON.stringify({date:new Date().toISOString(),checks,errors,renderer:renderEnvironment},null,2));console.log(`Browser ${production?'production':'development'} PASS: ${checks.length} checks`);
   }
   }
 } catch(error) {

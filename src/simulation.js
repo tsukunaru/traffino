@@ -313,6 +313,9 @@ export class Simulation {
       if(q.count)q.average/=q.count;
       this.stats.longestQueue=Math.max(this.stats.longestQueue,q.count);
       const critical=Math.min(B.jamLength,(this.map.extent-this.map.entry-B.stopMargin)*.83);
+      // The crew owns both signals during recovery. Let the released queue start rolling.
+      if(q.length>=critical && this.highway && (this.highway.phase==='draining' ||
+        (this.signals[d] && this.time-this.highway.reopenedAt<2)))continue;
       if(q.length>=critical) { if(q.jam===0){this.stats.jams++;this.emit('jam',{direction:d});}q.jam+=dt; }
       else {if(q.jam>0)this.emit('jamResolved',{direction:d});q.jam=0;}
       if(q.jam>=this.jamLimit&&!this.invulnerable){this.jamDirection=d;this.end('jam');return;}

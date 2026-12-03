@@ -7,8 +7,8 @@ import { MUSIC_STATES,SOUND_NAMES,musicSamples,soundSamples,engineSamples } from
 test('all vehicle silhouettes fit the fixed instance pools and have lights',()=>{
   for(const kind of Object.keys(VEHICLES)){const parts=vehicleParts(kind);assert.ok(parts.filter(p=>p.role==='body').length<=55,kind);assert.ok(parts.filter(p=>p.role!=='body').length<=10,kind);assert.ok(parts.some(p=>p.role==='headlight'),kind);for(const p of parts)for(const key of ['x','y','z','sx','sy','sz'])assert.ok(Number.isFinite(p[key])&&(key.length<2||p[key]>0),kind+key);}
 });
-test('all six residents and the officer have coloured, jointed 3D models',()=>{
-  for(const style of ['officer',...residents.keys()]){
+test('all resident archetypes, road crew and officer have coloured, jointed 3D models',()=>{
+  for(const style of ['officer','worker',...residents.keys()]){
     const parts=figureParts(style);
     assert.deepEqual(Object.keys(parts).sort(),Object.keys(joints).sort());
     for(const geo of Object.values(parts)){

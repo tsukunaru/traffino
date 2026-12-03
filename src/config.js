@@ -74,7 +74,7 @@ export const TRAINING = [
   { id:'tow', branch:'survey', cost:135, requires:['crew','reserve'] },
 ];
 export const SERVICE = { promotionTargets: [90, 160, 240], dutySeconds: 120, dutyGoal: 16, rushGoal: 24, medalCoins: 2, warningLead: 4, crewSeconds: 3, runnerWarning: 4, radioSeconds: 6, premium: 1, premiumFlow: 2,
-  flowRetention: .35, priorityAcceleration: .2, cleanBonus: 8, volumeStep: 4, jamSeconds: 3, towSeconds: 3 };
+  flowRetention: .35, priorityAcceleration: .2, cleanBonus: 8, planBonus: 30, planAdvance: 3, jamSeconds: 3, towSeconds: 3 };
 export const RANKS = [0, 150, 420, 900, 1700, 3000];
 export const COSMETICS = [{ id: 'classic', cost: 0, color: 0x3a736a }, { id: 'coral', cost: 120, color: 0xce705b }, { id: 'indigo', cost: 240, color: 0x77789c }];
 export const MISSIONS = [

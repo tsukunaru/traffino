@@ -6,7 +6,7 @@ export function futureSave(raw) {try{return (typeof raw==='string'?JSON.parse(ra
 const integer=(v, max=1e12)=>Number.isFinite(v)?clamp(Math.floor(v),0,max):0;
 const statistic=v=>Number.isFinite(v)?clamp(v,0,1e12):0;
 export function freshSave() {
-  return {version:SAVE_VERSION,contracts:{schoolRun:0,dockRun:0},career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},best:{endless:0,rush:0,hardcore:0,highway:0,story:0,schoolRun:0,dockRun:0},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,language:'',shake:true,haptics:false,quality:'medium'},runs:0,adRewardRun:0};
+  return {version:SAVE_VERSION,contracts:{schoolRun:0,dockRun:0},career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},best:{endless:0,rush:0,hardcore:0,highway:0,story:0,schoolRun:0,dockRun:0},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,language:'',shake:true,haptics:false,quality:'medium',pedKey:'Shift'},runs:0,adRewardRun:0};
 }
 export function parseSave(raw) {
   try {
@@ -40,6 +40,7 @@ export function parseSave(raw) {
     for(const k of ['master','music','sfx'])if(Number.isFinite(x.settings?.[k]))s.settings[k]=clamp(x.settings[k],0,1);
     for(const k of ['shake','haptics'])if(typeof x.settings?.[k]==='boolean')s.settings[k]=x.settings[k];
     if(['ru','en'].includes(x.settings?.language))s.settings.language=x.settings.language;
+    if(x.settings?.pedKey==='Control')s.settings.pedKey='Control';
     if(['low','medium','high'].includes(x.settings?.quality))s.settings.quality=x.settings.quality;
     if(/^\d{4}-\d{2}-\d{2}$/.test(x.daily?.date)) {
       s.daily.date=x.daily.date;
@@ -58,7 +59,7 @@ export function selectSave(a,b) {
 }
 
 export class Progress {
-  constructor({storage=null,cloud=()=>{},now=()=>Date.now(),warn=()=>{}}={}) {
+  constructor({storage=undefined,cloud=()=>{},now=()=>Date.now(),warn=()=>{}}={}) {
     this.storage=storage;this.cloud=cloud;this.now=now;this.warn=warn;this.last={};this.resetPayroll();this.readOnly=false;
     let primary=null,backup=null;
     try {
@@ -67,9 +68,9 @@ export class Progress {
         this.readOnly=futureSave(raw);
         warn(this.readOnly?'saveFuture':'saveRecovered');
       }
-    }catch{warn('saveUnavailable');}
+    }catch{this.readOnly=true;warn('saveUnavailable');}
     this.data=selectSave(primary,backup);this.rollDaily();
-    if(!storage)warn('saveUnavailable');
+    if(storage===null)warn('saveUnavailable');
   }
   rollDaily() {
     const date=new Date(this.now()).toISOString().slice(0,10);
@@ -79,12 +80,20 @@ export class Progress {
     if(this.readOnly)return false;
     const s=this.data;s.revision++;s.updatedAt=Math.max(s.updatedAt,this.now());const text=JSON.stringify(s);
     try {const old=this.storage?.getItem(SAVE_KEY);if(parseSave(old))this.storage?.setItem(SAVE_KEY+'.backup',old);}catch{} // A full backup quota must not prevent replacing the primary save.
-    try {this.storage?.setItem(SAVE_KEY,text);}catch{this.warn('saveUnavailable');}
-    this.cloud(text);return true;
+    try {if(this.storage===null)throw Error('storage');this.storage?.setItem(SAVE_KEY,text);}
+    catch{this.dirty=true;this.warn('saveUnavailable');return false;}
+    this.dirty=false;this.cloud(text);return true;
+  }
+  purchase(change) {
+    if(this.readOnly)return false;
+    const previous=this.data;
+    this.data=JSON.parse(JSON.stringify(previous));change(this.data);
+    if(this.save())return true;
+    this.data=previous;return false;
   }
   resetPayroll() {
     this.lastDuty = 0;
-    this.payroll = { wages:0, premium:0, bonus:0, coins:0, periods:0 };
+    this.payroll = { wages:0, premium:0, clean:0, plan:0, bonus:0, coins:0, periods:0 };
     this.finishedReward = null;
   }
   start() {this.last={};this.resetPayroll();this.data.session={progress:{},claimed:[]};this.rollDaily();this.save();}
@@ -112,7 +121,7 @@ export class Progress {
     if (this.finishedReward || record.number <= this.lastDuty) return 0;
     this.lastDuty = record.number;
     if (!qualified) return 0;
-    if (this.hasSkill('cleanPay') && record.collisions===0) bonus+=SERVICE.cleanBonus;
+    if (this.hasSkill('cleanPay') && record.collisions===0){bonus+=SERVICE.cleanBonus;this.payroll.clean+=SERVICE.cleanBonus;}
     const wages = this.wages(record), total = wages + bonus;
     this.payroll.wages += wages;
     this.payroll.premium += wages - record.passed * this.payRate;
@@ -141,7 +150,12 @@ export class Progress {
         bonus+=Math.max(0,medal-previous)*SERVICE.medalCoins;
         this.data.story[game.shift]=Math.max(previous,medal);
       }
-      if(game.contract){bonus+=game.contract.fee;this.data.contracts[game.mode]++;}
+      if(game.contract){
+        bonus+=game.contract.fee;if(Object.hasOwn(this.data.contracts,game.mode))this.data.contracts[game.mode]++;
+        if(game.tightPlan&&game.stats.onSchedule>game.contract.objectives.find(o=>o.stat==='onSchedule').target){
+          this.payroll.plan=SERVICE.planBonus;bonus+=SERVICE.planBonus;
+        }
+      }
       this.settle(game.dutyRecord(), bonus, true);
     }
     this.finishedReward = { ...this.payroll, medal, reputation:game.stats.passed*B.reputationPerCar+game.stats.emergencyPassed*B.emergencyReputation+(game.reason==='complete'?25:0) };
@@ -162,8 +176,8 @@ export class Progress {
   dailyTarget(m) {return m.max?4:Math.max(1,Math.ceil(m.target*.2));}
   buy(id) {
     const item=COSMETICS.find(c=>c.id===id);if(!item)return false;
-    if(!this.data.cosmetics.includes(id)) {if(this.data.coins<item.cost)return false;this.data.coins-=item.cost;this.data.cosmetics.push(id);}
-    this.data.selectedCosmetic=id;this.save();return true;
+    const owned=this.data.cosmetics.includes(id);if(!owned&&this.data.coins<item.cost)return false;
+    return this.purchase(data=>{if(!owned){data.coins-=item.cost;data.cosmetics.push(id);}data.selectedCosmetic=id;});
   }
   get grade() { return this.data.career.certified.length; }
   get payRate() { return B.coinsPerCar + this.grade + Number(this.hasSkill('ledger')); }
@@ -176,8 +190,7 @@ export class Progress {
   }
   wages(stats) {
     const premium = this.hasSkill('dividend') ? (stats.promptPasses ?? 0) * SERVICE.premium : 0;
-    const volume = this.hasSkill('volume') ? Math.floor(stats.passed / SERVICE.volumeStep) : 0;
-    return stats.passed * this.payRate + premium + volume;
+    return stats.passed * this.payRate + premium;
   }
   canLearn(skill) {
     return Boolean(skill) && !this.readOnly && !this.hasSkill(skill.id) && this.data.coins >= skill.cost
@@ -186,10 +199,7 @@ export class Progress {
   learn(id) {
     const skill = TRAINING.find(item => item.id === id);
     if (!this.canLearn(skill)) return false;
-    this.data.coins -= skill.cost;
-    this.data.career.learned.push(id);
-    this.save();
-    return true;
+    return this.purchase(data=>{data.coins-=skill.cost;data.career.learned.push(id);});
   }
   canPromote(root) {
     const { served, certified } = this.data.career;
@@ -198,12 +208,9 @@ export class Progress {
   }
   promote(root) {
     if (!this.canPromote(root)) return false;
-    this.data.career.certified.push(root);
-    this.data.career.learned = [];
-    this.data.career.served = 0;
-    this.data.coins = 0;
-    this.save();
-    return true;
+    return this.purchase(data=>{
+      data.career.certified.push(root);data.career.learned=[];data.career.served=0;data.coins=0;
+    });
   }
   get rank() {return RANKS.filter(x=>this.data.reputation>=x).length-1;}
   rewardAd(run) {if(!this.finishedReward?.periods||this.readOnly||run!==this.data.runs||run<=0||this.data.adRewardRun===run)return false;this.data.adRewardRun=run;this.data.coins+=AD_COINS;this.save();return true;}

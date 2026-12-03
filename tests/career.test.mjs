@@ -72,16 +72,16 @@ test('branch choices survive migration and a capstone needs both talents',()=>{
   assert.equal(restored.served,90);
 });
 
-test('safe-duty and volume premiums apply only to each qualified pay period',()=>{
+test('clean-duty premiums apply to qualified periods and tight schedules require a contract',()=>{
   const p=new Progress();
   p.data.career.learned=['ledger','dividend','cleanPay','volume'];
   const g=new Simulation({mode:'endless',director:false,emit:(name,record)=>{if(name==='dutyClosed')p.closeDuty(record);}});
-  for(const [period,passed,crashes,banked] of [[1,16,1,40],[2,17,0,90],[3,15,0,90]]){
+  for(const [period,passed,crashes,banked] of [[1,16,1,36],[2,17,0,82],[3,15,0,82]]){
     g.stats.passed+=passed;g.stats.collisions+=crashes;g.elapsed=period*SERVICE.dutySeconds;g.tick();
     assert.equal(p.data.coins,banked);
   }
   g.end('quit');
-  assert.equal(p.finish(g).coins,90);
+  assert.equal(p.finish(g).coins,82);
 });
 
 test('traffic and recovery talents change live vehicles, flow and clearance',()=>{

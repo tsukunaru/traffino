@@ -26,7 +26,9 @@ test('opposite requests wait for the tail, are cancellable, and clearance restor
   assert.ok(sawRear);assert.ok(g.signals[2]);assert.equal(insideWorkZone(first),false);
   tick(g,1.5);assert.ok(insideWorkZone(opposite));
   h.remaining=.02;tick(g,.05);assert.equal(h.phase,'draining');assert.ok(g.signals.every(s=>!s));
-  tick(g,10);assert.equal(h.phase,'open');assert.ok(g.signals[0]&&g.signals[2]);
+  while(g.vehicles.some(insideWorkZone)&&g.time<35)g.tick();
+  tick(g,3);assert.ok(h.clearance>0&&h.clearance<1);assert.ok(h.vehicles[0].active&&Math.abs(h.vehicles[0].z)>1);assert.ok(g.signals.every(s=>!s));
+  tick(g,3);assert.equal(h.phase,'open');assert.ok(g.signals[0]&&g.signals[2]);
   assert.ok(h.vehicles.every(v=>!v.active));assert.equal(g.stats.collisions,0);
   assert.ok(!g.spawn(2,'taxi',0).route.bypass);
 });
@@ -34,10 +36,10 @@ test('opposite requests wait for the tail, are cancellable, and clearance restor
 test('both dispatches have variable repair times and can pay through ordinary convoy commands',()=>{
   const durations={repair:new Set(),crash:new Set()};
   const sides=new Set();
-  for(const incident of ['repair','crash'])for(const seed of [92,2032,8675309,448765]){
+  for(const incident of ['repair','crash','freight'])for(const seed of [92,2032,8675309,448765]){
     const g=new Simulation({mode:'highway',incident,seed}),h=g.highway;
-    durations[incident].add(h.duration);sides.add(h.blocked);
-    assert.ok(h.duration>=ROAD_DUTY[incident][0]&&h.duration<=ROAD_DUTY[incident][1]);
+    durations[h.kind].add(h.duration);sides.add(h.blocked);
+    assert.ok(h.duration>=ROAD_DUTY[h.kind][0]&&h.duration<=ROAD_DUTY[h.kind][1]);
     const p=new Progress();p.start();let next=0,lastGreen=-99,active=null;
     for(let i=0;i<9100&&g.running;i++){
       if(h.phase==='closed'){
@@ -58,6 +60,7 @@ test('both dispatches have variable repair times and can pay through ordinary co
     assert.ok(g.stats.northConvoy>=2 && g.stats.southConvoy>=2);
     const reward=p.finish(g);assert.ok(reward.coins>0);assert.equal(p.data.best.highway,g.stats.score);
     assert.equal(g.stats.collisions,0);
+    if(incident==='freight'){assert.ok(g.stats.onSchedule>=2);assert.equal(reward.bonus,4+g.contract.fee);}
   }
   assert.equal(sides.size,2);
   assert.ok(durations.repair.size>1&&durations.crash.size>1);

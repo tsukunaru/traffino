@@ -19,7 +19,7 @@ export function vehicleParts(kind,onDuty=false) {
   const v=VEHICLES[kind],w=v.width,l=v.length,p=[],big=v.bus||['truck','van','ambulance','firetruck','garbage'].includes(kind);
   const part=(x,y,z,sx,sy,sz,color,role='body')=>p.push({x,y,z,sx,sy,sz,color,role});
   const c=kind==='ambulance'?PALETTE.white:v.color;
-  part(0,.54,0,w,.58,l*.95,c);part(0,.27,0,w*.81,.15,l*.76,PALETTE.ink);
+  part(0,.54,0,w,.58,l*.95,c);p.at(-1).shape='chassis';part(0,.27,0,w*.81,.15,l*.76,PALETTE.ink);
   if(v.bus){
     part(0,1.17,-.05,w*.97,1.13,l*.94,c);part(0,1.78,-.06,w,.16,l*.91,PALETTE.cream);
     part(0,1.28,l*.465,w*.80,.64,.04,PALETTE.glass);
@@ -56,7 +56,12 @@ export function vehicleParts(kind,onDuty=false) {
     part(side*w*.505,.78,l*.01,.028,.039,l*.66,PALETTE.cream);
     part(side*w*.466,big?1.03:.94,l*.08,.038,.043,.14,PALETTE.ink);
   }
-  part(0,.58,l*.482,w*.38,.12,.041,PALETTE.ink);
+  part(0,.58,l*.482,w*.42,.15,.045,PALETTE.ink);
+  for(let i=0;i<2;i++)part(0,.545+i*.058,l*.488,w*.35,.019,.026,0xaab9b4);
+  for(const side of [-1,1]){
+    part(side*w*.486,.51,l*.28,.052,.089,l*.18,c);
+    if(big)part(side*w*.505,.50,l*.23,.14,.08,.55,0x849697);
+  }
   part(0,.447,-l*.492,w*.26,.095,.025,PALETTE.cream);
   part(0,.46,l*.48,w*.88,.16,.14,PALETTE.cream);part(0,.44,-l*.48,w*.83,.13,.12,PALETTE.ink);
   for(const side of [-1,1]){part(side*w*.31,.69,l*.48,.26,.20,.045,0xffebb4,'headlight');part(side*w*.33,.69,-l*.482,.24,.17,.045,0xb54f4b,'brake');part(side*w*.43,.74,l*.44,.12,.12,.08,0xe5a454,'indicator');}
@@ -168,6 +173,34 @@ function clockHall(v, g, x, z) {
   v.mesh(g,'sphere',x,13.1,z,.68,.72,.68,p.yellow);
 }
 
+function schoolhouse(v,g){
+  const p=PALETTE,x=15,z=-19.8;
+  building(v,g,x,z,8.6,5.2,6.5,0xc7755d);
+  const box=(dx,y,dz,w,h,d,color)=>v.box(g,x+dx,y,z+dz,w,h,d,color);
+  // Two pitched ceramic roof planes, ridge caps and a projecting stone portico.
+  for(const side of [-1,1]){
+    box(0,6.18,side*1.72,9.5,.30,3.89,0x497674).rotation.x=side*.33;
+    for(let i=-4;i<=4;i++)box(i,6.34,side*1.72,.072,.092,3.87,0x70958b).rotation.x=side*.33;
+    box(side*1.36,1.71,4.13,.29,2.95,.31,p.cream);
+    box(side*1.36,.43,4.13,.48,.50,.51,p.stone);
+    box(side*1.36,3.1,4.13,.5,.24,.54,p.cream);
+    box(side*.44,1.36,3.42,.83,2.10,.15,0x345b5c);
+    box(side*.44,1.67,3.51,.61,.85,.055,p.glass);
+    box(side*.104,1.25,3.56,.052,.28,.05,brassColor);
+  }
+  box(0,6.89,0,9.45,.24,.28,p.cream);
+  for(let i=0;i<3;i++)box(0,.15+i*.12,4.82-i*.29,3.53-i*.14,.16,.83,p.stone);
+  box(0,3.25,3.79,3.62,.28,1.33,p.cream);
+  // The open belfry and its suspended bell are readable from the overhead camera.
+  box(0,6.96,.1,1.96,.22,1.81,p.cream);
+  for(const dx of [-.75,.75])for(const dz of [-.56,.76])box(dx,7.67,dz,.18,1.30,.18,p.cream);
+  v.mesh(g,'cone',x,8.63,z+.1,2.70,1.16,2.70,0x427268).rotation.y=Math.PI/8;
+  v.mesh(g,'sphere',x,9.22,z+.1,.25,.33,.25,brassColor);
+  for(let i=0;i<4;i++)box(2.6+i*.56,.69,5.1,.11,.97,.12,p.glass);
+  box(3.42,.96,5.1,1.9,.12,.15,p.cream);
+}
+const brassColor=0xd79a48;
+
 function drawQuay(v, g, e) {
   const p = PALETTE;
   // The east approach continues over a causeway between the two basins.
@@ -213,8 +246,9 @@ function drawQuay(v, g, e) {
   }
   v.box(g,craneX+2.5,7.1,-18,9.8,.7,1.2,p.yellow);
   v.box(g,craneX-1.3,7.9,-18,2.0,1.45,1.7,p.glass);
-  v.box(g,craneX+6.6,5.6,-18,.12,2.5,.12,p.ink);
-  for(const [cx,cy,cz,color] of [[16,1.15,-11,p.mint],[16,1.15,-14,p.coral],[16,3.05,-14,p.yellow],[20.1,4.1,-18,p.coral]]) {
+  for(let i=0;i<6;i++){v.box(g,craneX-.9+i*1.26,7.59,-18,.12,1.35,.15,p.yellow).rotation.z=-.76;}
+  v.box(g,craneX+2.5,8.02,-18,9.7,.16,.25,p.yellow);
+  for(const [cx,cy,cz,color] of [[16,1.15,-11,p.mint],[16,1.15,-14,p.coral],[16,3.05,-14,p.yellow]]) {
     v.box(g,cx,cy,cz,4.6,1.85,2.1,color);
     for(let rib=-2;rib<=2;rib+=.5)v.box(g,cx+rib,cy,cz+1.06,.10,1.6,.12,color);
   }
@@ -468,7 +502,7 @@ export function buildCity(v) {
   building(v,g,-8.9,-22.2,4.4,5.5,5.3,P.coral);
   if (map.id === 'harbor') drawQuay(v,g,e);
   else {
-    building(v,g,15,-19.8,6.9,10,6.1,0xc9b28b,'',true);
+    schoolhouse(v,g);
     building(v,g,22,-10.5,5.6,7.8,6.3,P.coral);
   }
   building(v,g,8.5,-22.6,4.4,5.3,4.6,P.yellow);

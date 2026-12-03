@@ -15,6 +15,10 @@ for(const direction of HIGHWAY.directions) for(const bypass of [false,true]){
 }
 export const ROAD_DUTY={duration:150,goal:22,density:.36,tier:1,turns:false,objectives:[{stat:'northConvoy',target:2},{stat:'southConvoy',target:2}],repair:[36,58],crash:[64,88]};
 
+export const BRIDGE_FREIGHT={...ROAD_DUTY,vehicle:'truck',fee:18,
+  objectives:[...ROAD_DUTY.objectives,{stat:'onSchedule',target:2}],
+  runs:[{at:4,due:49,direction:0,turn:0},{at:24,due:86,direction:2,turn:0},{at:80,due:137,direction:0,turn:0}]};
+
 export function highwayIncident(game,kind) {
   const blocked=game.rng()<.5?0:2;
   const [min,max]=ROAD_DUTY[kind],duration=min+Math.floor(game.rng()*(max-min+1))-game.towDiscount;
@@ -24,7 +28,7 @@ export function highwayIncident(game,kind) {
     return {...p,active:true,id:B.capacity+i,serial:-10-i,kind:kindId,direction:blocked,dx:Math.sin(angle),dz:Math.cos(angle),speed:0,
       length:def.length,width:def.width,turn:0,runnerAt:null,broken:kind==='repair'?duration:0,crashLeft:kind==='crash'?duration:0};
   });
-  return {kind,blocked,remaining:duration,duration,phase:'closed',requested:null,vehicles};
+  return {kind,blocked,clearance:0,remaining:duration,duration,phase:'closed',requested:null,vehicles};
 }
 
 export function highwayRoute(game,direction){
@@ -55,6 +59,17 @@ export function updateConvoy(game,dt){
   }
   if(h.phase==='draining'){
     if(game.vehicles.some(insideWorkZone))return;
+    h.clearance=Math.min(1,h.clearance+dt/5.4);
+    // Leave via the shoulder beyond the guardrail before releasing either queue.
+    const t=Math.max(0,(h.clearance-.16)/.84),side=h.blocked===0?1:-1;
+    for(const [i,car] of h.vehicles.entries()){
+      const turn=Math.max(0,(t-.64)/.36),advance=14*t;
+      car.x=-side*(HIGHWAY.lane+turn*turn*11);
+      car.z=side*(advance+(h.kind==='crash'?(i?2.4:-.8):0));
+      const angle=Math.atan2(-side*turn*1.6,side);
+      car.dx=Math.sin(angle);car.dz=Math.cos(angle);
+    }
+    if(h.clearance<1)return;
     h.phase='open';
     for(const obstacle of h.vehicles)obstacle.active=false;
     for(const car of game.vehicles)if(car.active&&!car.committed){

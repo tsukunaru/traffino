@@ -7,16 +7,16 @@ import assert from 'node:assert/strict';
 import { buildGame } from './build.mjs';
 import { playBot } from '../tests/bot.mjs';
 import { freshSave,SAVE_KEY } from '../src/progress.js';
-import { VEHICLES,INTERSECTIONS } from '../src/config.js';
+import { BALANCE,VEHICLES,INTERSECTIONS } from '../src/config.js';
 
 const release=process.argv.includes('--release'),production=process.argv.includes('--production')||release,art=process.argv.includes('--art');
-const desktop=process.env.TRAFFINO_TEST_EXE;
+const desktop=process.env.TRAFFINO_TEST_EXE,hardware=process.argv.includes('--gpu');
 if (!desktop) await buildGame(!production);await mkdir('artifacts',{recursive:true});
 const root=resolve('dist'),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;if(path==='/sdk.js'){res.writeHead(200,{'content-type':'text/javascript'});res.end('/* local fallback */');return;}if(path==='/favicon.ico'){res.writeHead(204);res.end();return;}const file=resolve(root,'.'+(path==='/'?'/index.html':decodeURIComponent(path)));if(!file.startsWith(root+sep))throw Error('path');res.writeHead(200,{'content-type':mime[extname(file)]??'text/plain','cache-control':'no-store'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
 if (!desktop) await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=desktop?null:`http://127.0.0.1:${server.address().port}/`,profile=await mkdtemp(join(tmpdir(),'traffino-qa-'));
-const chrome=spawn(desktop||process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[...(desktop?['--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion']:['--headless=new']),'--no-first-run','--no-default-browser-check','--use-angle=swiftshader','--enable-unsafe-swiftshader','--remote-debugging-port=0',`--user-data-dir=${profile}`,...(desktop?[]:['about:blank'])],{windowsHide:true,stdio:'ignore'});
+const chrome=spawn(desktop||process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[...(desktop?['--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion']:['--headless=new']),'--no-first-run','--no-default-browser-check',...(hardware?['--use-angle=d3d11']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--remote-debugging-port=0',`--user-data-dir=${profile}`,...(desktop?[]:['about:blank'])],{windowsHide:true,stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let socket,cdp,evaluate;const errors=[],checks=[];
 try {
   let endpoint;
@@ -68,7 +68,7 @@ try {
     await click('[data-action="pause"]'); await click('[data-action="finish"]'); await click('[data-action="confirmFinish"]');
     await wait('document.querySelector(".results")'); check('ad-free results', await evaluate('!document.querySelector("[data-action=rewarded]")'));
     await cdp('Page.reload'); await wait('document.querySelector(".hero")');
-    check('abandoning a shift preserves its records but pays zero', await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('${SAVE_KEY}'));return s.runs===1&&s.totals.passed>=1&&s.coins===0&&s.career.served===0})()`));
+    check('abandoning a shift preserves its records but pays zero', await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false));return s.runs===1&&s.totals.passed>=1&&s.coins===0&&s.career.served===0})()`));
     // Play a full first shift against the release HUD. Input follows its clock just like a player.
     await click('[data-action="settings"]');
     await evaluate(`(()=>{const q=document.querySelector('[data-setting="quality"]');q.value='low';q.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -86,13 +86,13 @@ try {
     }operate();})()`);
     const deadline=Date.now()+240000;
     while(!await evaluate('!!document.querySelector(".results")')&&Date.now()<deadline)await sleep(500);
-    check('completed shift pays the displayed total into the saved wallet',await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('${SAVE_KEY}')),coins=document.querySelector('.result-grid div:last-child strong');return s.story[0]>0&&s.career.served>=5&&s.coins===Number(coins?.textContent)&&s.coins>s.career.served;})()`));
+    check('completed shift pays the displayed total into the saved wallet',await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false)),coins=document.querySelector('.result-grid div:last-child strong');return s.story[0]>0&&s.career.served>=5&&s.coins===Number(coins?.textContent)&&s.coins>s.career.served;})()`));
     await shot('windows-paid-duty');
     // Upgrade an older playtest profile through the packaged UI in this disposable browser profile.
     const legacy={...freshSave(),version:2,coins:149,story:[2,0,0,0,0,0,0,0],totals:{passed:90},updatedAt:Date.now()};
     legacy.settings.language='ru';
     const previousBoot=await evaluate('performance.timeOrigin');
-    await evaluate(`localStorage.setItem(${JSON.stringify(SAVE_KEY)},${JSON.stringify(JSON.stringify(legacy))})`);
+    await evaluate(`window.traffinoProfile.remove(false);window.traffinoProfile.remove(true);localStorage.setItem(${JSON.stringify(SAVE_KEY)},${JSON.stringify(JSON.stringify(legacy))})`);
     await cdp('Page.reload');await wait(`performance.timeOrigin>${previousBoot}&&document.querySelector(".hero")`);await click('[data-action="progress"]');
     await learn('ledger');await learn('dividend');
     await click('#skill-cleanPay');
@@ -103,7 +103,7 @@ try {
     check('review quotes balance and next rate',await evaluate('document.querySelector(".promotion-terms").textContent.includes("◈ 5 → 0")&&document.querySelector(".promotion-terms").textContent.includes("◈ 3")'));
     await shot('windows-promotion');await click('[data-action="confirmPromotion"]');
     await cdp('Page.reload');await wait('document.querySelector(".hero")');await click('[data-action="progress"]');
-    check('Windows promotion survives restart with medals',await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('${SAVE_KEY}'));return s.coins===0&&s.story[0]===2&&s.career.certified.join()==='ledger'&&!s.career.learned.length&&document.querySelector('.service-banner h1').textContent==='Старший регулировщик';})()`));
+    check('Windows promotion survives restart with medals',await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false));return s.coins===0&&s.story[0]===2&&s.career.certified.join()==='ledger'&&!s.career.learned.length&&document.querySelector('.service-banner h1').textContent==='Старший регулировщик';})()`));
     await click('[data-action="back"]');await click('[data-action="dispatch"]');
     await click('[data-action="takeDispatch"][data-value="repair"]');
     await wait('document.querySelector("#event-banner")?.textContent.includes("Поломка автобуса")');
@@ -123,7 +123,50 @@ try {
   await viewport(1280,720);await cdp('Page.navigate',{url});await wait('document.querySelector(".hero")');
   check('ready once with interactive menu',await evaluate('__sdkQA.ready===1'));
   check('station sign and Cyrillic font loaded',await evaluate('document.querySelector(".street-sign").textContent==="Traffino"&&document.fonts.check("900 24px Nunito")'));
-  if(process.argv.includes('--contracts')){
+  if(hardware){
+    await wait('window.__traffino');await viewport(1920,1080);
+    await evaluate(`(()=>{const a=__traffino;a.progress.data.story[0]=1;a.progress.data.map='harbor';a.start('endless');const g=a.game;g.invulnerable=true;g.densityScale=2.3;g.elapsed=${BALANCE.dayDuration}*.68;g.waitingPeople.fill(7);
+      for(const d of g.directions)for(let n=0;n<4;n++){const car=g.spawn(d,['car','van','bus','taxi'][n],0);if(car)car.s=20-n*4.8;}
+      g.triggerEvent('works',0);g.signal(0,true);g.signal(2,true);})()`);
+    await sleep(1000);
+    const performanceReport=await evaluate(`new Promise(resolve=>{const a=__traffino,v=a.view,g=a.game,gl=v.renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info'),samples=[];let last,peakCars=0,peakPeople=0;
+      function frame(t){if(last!==undefined)samples.push(t-last);last=t;
+        peakCars=Math.max(peakCars,g.vehicles.filter(c=>c.active).length);peakPeople=Math.max(peakPeople,v.crowd.reduce((sum,rig)=>sum+rig.body.count,0));
+        if(samples.length<240){requestAnimationFrame(frame);return;}samples.sort((a,b)=>a-b);
+        resolve({adapter:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),width:innerWidth,height:innerHeight,quality:v.qualityLevel,timeOfDay:g.timeOfDay,peakCars,peakPeople,p50:samples[119],p95:samples[227],p99:samples[237],worst:samples[239],errors:0});}
+      requestAnimationFrame(frame);})`);
+    check('night traffic benchmark rendered populated district',performanceReport.peakCars>=10&&performanceReport.peakPeople>=20&&errors.length===0);
+    await writeFile('artifacts/city-gpu.json',JSON.stringify(performanceReport,null,2));console.log(JSON.stringify(performanceReport));
+  }else if(process.argv.includes('--cast')){
+    await wait('window.__traffino');
+    const sheet=await evaluate(`(()=>{
+      const a=__traffino,v=a.view,renderer=v.renderer,scene=new v.scene.constructor(),camera=v.camera.clone();
+      const stage=v.mesh(scene,'box',0,.185,0,36,.16,12,0xe2d4bb);
+      scene.background=v.color.clone().setHex(0xe9dec8);stage.receiveShadow=true;
+      for(const light of [v.sun,v.fill,v.hemi])scene.add(light.clone());
+      const key=scene.children[1];key.position.set(-4,9,6);key.intensity=2.5;
+      const groups=v.crowdBatches;for(const batch of groups)scene.add(batch);
+      const atlas=document.createElement('canvas');atlas.width=1728;atlas.height=6*224;
+      const ctx=atlas.getContext('2d');renderer.setPixelRatio(1);renderer.setSize(atlas.width,224,false);
+      camera.left=-9.90;camera.right=9.90;camera.top=1.285;camera.bottom=-1.285;
+      camera.position.set(0,2.20,10);camera.lookAt(0,1.36,0);camera.updateProjectionMatrix();
+      for(let row=0;row<6;row++){
+        for(const batch of groups)batch.count=0;
+        for(let col=0;col<12;col++){
+          const index=row*12+col,seed=(v.boundGame.seed>>>0)%72;
+          const id=((index-seed)*5%72+72)%72;
+          v.person((col-5.5)*1.59,0,id,1.16+index*.18,true,.2+Math.sin(index)*.18);
+        }
+        for(const batch of groups){batch.instanceMatrix.needsUpdate=true;if(batch.geometry.attributes.flex)batch.geometry.attributes.flex.needsUpdate=true;if(batch.instanceColor)batch.instanceColor.needsUpdate=true;}
+        renderer.render(scene,camera);ctx.drawImage(v.canvas,0,row*224);
+      }
+      for(const batch of groups)v.scene.add(batch);v.resize();
+      return atlas.toDataURL('image/webp',.94);
+    })()`);
+    await writeFile('artifacts/street-cast.webp',Buffer.from(sheet.split(',')[1],'base64'));
+    check('all resident lineups rendered without WebGL errors',errors.length===0);
+    console.log('Cast PASS');
+  }else if(process.argv.includes('--contracts')){
     await wait('window.__traffino');
     await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
     const jobs=async()=>{await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');};
@@ -163,6 +206,19 @@ try {
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');
     await click('[data-action="menu"]');await cdp('Page.reload');await wait('window.__traffino&&document.querySelector(".hero")');await jobs();
     check('both district stamps survive reopening',await evaluate('__traffino.view.map.id==="garden" && document.querySelectorAll(".contract-card footer small").length===2'));
+    await evaluate('__traffino.progress.data.career.learned=["ledger","dividend","cleanPay","volume"];__traffino.ui.render()');
+    await click('[data-action="tightContract"][data-value="schoolRun"]');
+    check('the selected offer launches an earlier timetable',await evaluate('__traffino.game.tightPlan&&__traffino.game.orders[0].due===22'));
+    await click('[data-action="pause"]');await click('[data-action="settings"]');
+    await evaluate(`document.querySelector('[data-setting="quality"]').focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{code:'Escape',bubbles:true}))`);
+    check('Escape returns to pause and restores the settings button focus',await evaluate('__traffino.screen==="paused"&&document.activeElement.dataset.action==="settings"'));
+    const idle=await evaluate(`new Promise(resolve=>{const v=__traffino.view;let draws=0;const render=v.renderer.render;v.renderer.render=function(...args){draws++;return render.apply(this,args);};let n=0;function sample(){if(++n===20)draws=0;if(n<55)requestAnimationFrame(sample);else{v.renderer.render=render;resolve(draws);}}requestAnimationFrame(sample);})`);
+    check('settled pause issues no renders',idle===0);
+    check('controller can resume, open an approach and stop it',await evaluate(`(()=>{const a=__traffino,buttons=Array.from({length:17},()=>({pressed:false}));
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{mapping:'standard',buttons}]});
+      function tap(i){buttons[i].pressed=true;a.pollGamepad();buttons[i].pressed=false;a.pollGamepad();a.input.drain(a.game);}
+      tap(9);tap(12);const opened=a.game.signals[0];tap(1);
+      delete navigator.getGamepads;a.padButtons=null;return a.screen==='gameplay'&&opened&&!a.game.signals[0];})()`));
     check('contract console clean',errors.length===0);console.log('Contracts PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--highway')){
     await wait('window.__traffino');await evaluate('document.querySelector(".debug-panel").hidden=true');
@@ -201,6 +257,11 @@ try {
       await evaluate('recordBatch('+i+',12)');
       if(i===12)await shot('highway','webp');
     }
+    await evaluate(`(()=>{const g=__traffino.game;g.highway.remaining=.02;for(let i=0;i<1800&&g.highway.clearance===0;i++)g.tick();})()`);
+    check('clearance keeps both approaches red while the recovery crew departs',await evaluate('__traffino.game.highway.phase==="draining"&&__traffino.game.signals.every(open=>!open)'));
+    await evaluate('recordBatch(108,12)');await shot('bridge-recovery','webp');
+    await evaluate('recordBatch(120,24)');
+    check('both lanes reopen after the tow leaves',await evaluate('__traffino.game.highway.phase==="open"&&__traffino.game.highway.vehicles.every(v=>!v.active)'));
     await evaluate('stopMovie()');const movie=await evaluate('finishMovie');
     await writeFile('artifacts/highway-convoys.webm',Buffer.from(movie.split(',')[1],'base64'));
     check('recording shows both convoys completing the same lane',await evaluate('__traffino.game.stats.northConvoy>=2&&__traffino.game.stats.southConvoy>=2&&__traffino.game.stats.collisions===0'));
@@ -221,7 +282,7 @@ try {
     await wait('Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');await shot('collision-scene','webp');
     await evaluate(`(()=>{const a=__traffino,g=a.game;g.director=false;g.clearTraffic();a.show('photo');document.querySelector('#app').classList.add('photo-hidden');const kinds=Object.keys(a.view.models);kinds.forEach((kind,i)=>{const v=g.spawn(i%4,kind,i%3);if(v){v.s=30;v.x=[-1.8,14,1.8,-14][i%4]+(i%4%2?Math.floor(i/4)*4:0);v.z=[-14,-1.8,14,1.8][i%4]+(i%4%2?0:Math.floor(i/4)*4);v.dx=i%4===1?-1:i%4===3?1:0;v.dz=i%4===0?1:i%4===2?-1:0;v.speed=4;}});g.waitingPeople=[3,2,1,2];g.people[0].active=true;Object.assign(g.people[0],{x:1,z:-6.8,t:.5,direction:0});g.signals[0]=true;g.signals[2]=true;})()`);
     for(const [subject,name] of [[1,'officer'],[2,'residents']]){
-      await evaluate(`(()=>{const a=__traffino;a.photoSetting('subject',${subject});a.game.timeOfDay=.41;a.game.time=7.1;if(${subject}===1){a.view.event('directionOpened',{direction:0});a.view.heroAngle=a.view.heroFacing;a.view.baseAngle=a.view.heroFacing-.16;}else a.view.baseAngle=.50;document.querySelector('#app').classList.add('photo-hidden');})()`);
+      await evaluate(`(()=>{const a=__traffino;a.photoSetting('subject',${subject});a.game.timeOfDay=.41;a.game.time=7.1;if(${subject}===1){a.view.event('directionOpened',{direction:0});a.game.time+=.48;a.view.heroAngle=a.view.heroFacing;a.view.baseAngle=a.view.heroFacing-.16;}else a.view.baseAngle=.50;document.querySelector('#app').classList.add('photo-hidden');})()`);
       await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.035');
       await shot('model-'+name,'webp');
     }
@@ -233,6 +294,8 @@ try {
     for (const map of INTERSECTIONS) {
       await evaluate(`(()=>{const a=__traffino;a.view.setMap(${JSON.stringify(map)});a.view.zoom=.9;a.view.baseAngle=.1;a.game.timeOfDay=.42;})()`);
       await sleep(600); await shot('steam-'+map.id);
+      const tile=await evaluate(`(()=>{const a=__traffino,v=a.view;v.render(a.game,0,a.viewSettings());const c=document.createElement('canvas');c.width=420;c.height=252;const ctx=c.getContext('2d');ctx.fillStyle='#e8dcc7';ctx.fillRect(0,0,420,252);ctx.drawImage(v.canvas,0,0,420,252);return c.toDataURL('image/webp',.9);})()`);
+      await writeFile('artifacts/district-'+map.id+'.webp',Buffer.from(tile.split(',')[1],'base64'));
     }
     const equipped=await evaluate(`(()=>{const a=__traffino,v=a.view;v.setMap(${JSON.stringify(INTERSECTIONS[0])},{learned:['radio','dividend'],certified:['board','ledger']});v.render(a.game,.016,a.viewSettings());return v.renderer.info.render.calls;})()`);
     check('fully equipped station stays within draw budget',equipped<140);

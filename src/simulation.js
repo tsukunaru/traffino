@@ -2,14 +2,16 @@ import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVIC
 import { makeRoutes, conflictMatrix, sample, overlaps, rotate } from './routes.js';
 import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from './systems.js';
 
-import { HIGHWAY, ROAD_DUTY, highwayIncident, highwayRoute, selectConvoy, updateConvoy } from './highway.js';
+import { HIGHWAY, ROAD_DUTY, BRIDGE_FREIGHT, highwayIncident, highwayRoute, selectConvoy, updateConvoy } from './highway.js';
 
 export class Simulation {
-  constructor({ mode='endless', shift=0, map=INTERSECTIONS[0], seed, emit=()=>{}, director=true, skills=[], radio=skills.includes('radio'), survey=skills.includes('survey'), crew=skills.includes('crew'), incident='repair' } = {}) {
+  constructor({ mode='endless', shift=0, map=INTERSECTIONS[0], seed, emit=()=>{}, director=true, skills=[], radio=skills.includes('radio'), survey=skills.includes('survey'), crew=skills.includes('crew'), incident='repair', tightPlan=false } = {}) {
     seed ??= mode==='story'?(STORY[shift].seed??1000+shift):Date.now();
     this.contract=Object.hasOwn(CONTRACTS,mode)?CONTRACTS[mode]:null;
+    this.tightPlan=Boolean(this.contract&&tightPlan&&skills.includes('volume'));
+    if(this.tightPlan)this.contract={...this.contract,runs:this.contract.runs.map(run=>({...run,due:run.due-SERVICE.planAdvance}))};
     if(this.contract)map=INTERSECTIONS.find(m=>m.id===this.contract.district);
-    if(mode==='highway')map=HIGHWAY;
+    if(mode==='highway'){map=HIGHWAY;if(incident==='freight')this.contract=BRIDGE_FREIGHT;}
     this.mode=mode; this.shift=shift; this.map=map; this.emit=emit; this.rng=random(seed); this.seed=seed;
     this.emergencyLimit = B.emergencyTimer + (radio ? SERVICE.radioSeconds : 0);
     this.warningSeconds = B.eventWarning + (survey ? SERVICE.warningLead : 0);
@@ -33,7 +35,7 @@ export class Simulation {
     this.trafficProfile={};this.spawnClock=1; this.serial=0; this.event=null; this.tutorial=mode==='story'&&shift===0 ? 0 : 4;
     this.densityScale=1; this.invulnerable=false; this.guaranteed=false;
     this.stats={score:0,playTime:0,day:1,passed:0,cars:0,buses:0,emergencyPassed:0,emergencyFailed:0,pedestrians:0,collisions:0,jams:0,maxFlow:1,averageWait:0,totalWait:0,longestWait:0,longestQueue:0,rushHours:0,eventsCompleted:0,nights:0,cleanShifts:0};
-    this.level=mode==='story'?STORY[shift]:mode==='highway'?ROAD_DUTY:this.contract; this.duration=this.level?.duration??(mode==='rush'?B.rushDuration:Infinity);
+    this.level=mode==='story'?STORY[shift]:mode==='highway'?(this.contract??ROAD_DUTY):this.contract; this.duration=this.level?.duration??(mode==='rush'?B.rushDuration:Infinity);
     if(this.level?.objectives?.some(o=>o.stat==='pedestrians'))this.waitingPeople[1]=3;
     // Rush Hour rewards clearing every approach between collisions.
     this.circuit = mode === 'rush' ? new Set() : null;
@@ -46,7 +48,7 @@ export class Simulation {
     }
     this.renderVehicles=this.vehicles;
     if(mode==='highway'){
-      this.highway=highwayIncident(this,incident==='crash'?'crash':'repair');
+      this.highway=highwayIncident(this,incident==='crash'||incident==='freight'?'crash':'repair');
       this.renderVehicles=this.vehicles.concat(this.highway.vehicles);
       this.stats.northConvoy=this.stats.southConvoy=0;
       for(const d of this.directions){
@@ -66,8 +68,9 @@ export class Simulation {
         car.obey = true;
       }
       for (const d of this.directions) if (this.signals[d]) {
-        if(this.highway)this.signal(d,false);else this.command({ type:'toggle', direction:d });
+        this.signal(d,false);
       }
+      if(this.tutorial===1&&this.stats.passed===0&&!this.vehicles.some(v=>v.active&&v.committed))this.tutorial=0;
       return;
     }
     if(type==='detour') {
@@ -169,6 +172,7 @@ export class Simulation {
     this.day=1+Math.floor(cycle); this.timeOfDay=cycle%1; this.stats.day=this.day;
     if(this.day>oldDay) { this.stats.nights++; this.stats.score+=B.score.day; this.emit('day',{day:this.day}); }
     if((oldPhase<.36&&this.timeOfDay>=.36)||(oldPhase<.70&&this.timeOfDay>=.70))this.stats.rushHours++;
+    if(this.tutorial===1&&!this.signals[0]&&this.stats.passed>0){this.tutorial=2;this.spawn(1,'taxi',0);}
     if(this.tutorial===3&&this.stats.passed>=2)this.tutorial=4;
     if(this.orders)this.updateTimetable();
     if(this.director&&this.tutorial>=3)this.updateDirector(dt);
@@ -201,6 +205,12 @@ export class Simulation {
       this.duty = { number:record.number+1, passed:this.stats.passed, promptPasses:this.stats.promptPasses, collisions:this.stats.collisions };
       this.emit('dutyClosed', record);
     }
+  }
+
+  get urgentVehicle() {
+    let urgent=null;
+    for(const car of this.vehicles)if(car.active&&VEHICLES[car.kind].emergencyPriority&&!car.emergencyFailed&&(!urgent||car.emergencyLeft<urgent.emergencyLeft))urgent=car;
+    return urgent;
   }
 
   dutyRecord() {
@@ -305,7 +315,7 @@ export class Simulation {
       const critical=Math.min(B.jamLength,(this.map.extent-this.map.entry-B.stopMargin)*.83);
       if(q.length>=critical) { if(q.jam===0){this.stats.jams++;this.emit('jam',{direction:d});}q.jam+=dt; }
       else {if(q.jam>0)this.emit('jamResolved',{direction:d});q.jam=0;}
-      if(q.jam>=this.jamLimit&&!this.invulnerable){this.end('jam');return;}
+      if(q.jam>=this.jamLimit&&!this.invulnerable){this.jamDirection=d;this.end('jam');return;}
     }
   }
 

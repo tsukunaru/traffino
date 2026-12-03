@@ -16,7 +16,7 @@ Object.assign(strings.ru, {
   skill_rhythm: "Чувство ритма", effect_rhythm: "Множитель потока снижается на {decay}% медленнее между проездами.",
   skill_priority: "Зелёный коридор", effect_priority: "Автобусы и спецтранспорт разгоняются на {accel}% быстрее.",
   skill_cleanPay: "Безаварийная смена", effect_cleanPay: "Доплата {bonus} ◈ за каждую оплаченную смену без столкновений.",
-  skill_volume: "План перевозок", effect_volume: "Ещё 1 ◈ за каждые {every} машины в оплаченной смене.",
+  skill_volume: "План перевозок", effect_volume: "Можно брать плотный график. Проведи дополнительный рейс в укороченные сроки и получи 30 ◈ в конце заказа.",
   skill_reserve: "Резерв времени", effect_reserve: "Полная очередь может ждать на {jam} с дольше до срыва смены.",
   skill_tow: "Свой эвакуатор", effect_tow: "Расчистка после поломок и ДТП занимает ещё на {tow} с меньше, в том числе на мосту.",
   assignmentCars: "Пропусти {n} машин.",
@@ -87,7 +87,7 @@ Object.assign(strings.en, {
   skill_rhythm: "Steady rhythm", effect_rhythm: "Flow decays {decay}% more slowly between crossings.",
   skill_priority: "Green corridor", effect_priority: "Buses and emergency vehicles accelerate {accel}% faster.",
   skill_cleanPay: "Safe driving", effect_cleanPay: "Earn {bonus} extra coins for each paid duty without a collision.",
-  skill_volume: "Fleet contract", effect_volume: "Earn 1 extra coin for every {every} vehicles in a paid duty.",
+  skill_volume: "Fleet contract", effect_volume: "Unlock tight schedules. Deliver an extra run within shorter deadlines to earn 30 coins on a signed contract.",
   skill_reserve: "Queue reserve", effect_reserve: "A full queue can wait {jam} seconds longer before gridlock ends the shift.",
   skill_tow: "Recovery truck", effect_tow: "Clear breakdowns and crashes another {tow} seconds sooner, including on the bridge.",
   assignmentCars: "Guide {n} vehicles through.",
@@ -217,14 +217,14 @@ Object.assign(strings.en,{
   brief7:'An exclamation mark above a driver means they may run a red light. Use All Stop while they are still at the line.'
 });
 Object.assign(strings.ru,{
-  entryQueued:'ожидает места на въезде',shifts:'Смены',contracts:'Районные заказы',schoolRun:'К первому звонку',dockRun:'Погрузка у причала',
+  bridgeFreight:'Грузовой коридор · два рейса в срок',padHint:'Геймпад · крестовина — въезды, LB + крестовина — переходы, B — общий стоп, X — объезд, Menu — пауза.',towAway:'Эвакуатор освобождает полосу',firstKit:'Теперь жалованья хватит на оборудование. Что тебе пригодится в следующей смене?',menuJob:'В бюро смен доступны районные заказы.',planOffer:'Плотный график · {n} рейсов на {s} с раньше',pedModifier:'Клавиша пешеходов + направление',retrySave:'Повторить сохранение',jamLesson:'Миро: освободи выезд для головы очереди до того, как откроешь следующий поток.',entryQueued:'ожидает места на въезде',shifts:'Смены',contracts:'Районные заказы',schoolRun:'К первому звонку',dockRun:'Погрузка у причала',
   schoolRunBrief:'По кварталу пройдут три школьных автобуса. Проведи хотя бы два автобуса по расписанию и дай пешеходам перейти дорогу. Ромб у въезда отмечает заказной транспорт.',
   dockRunBrief:'У восточного причала два окна погрузки. Грузовики подходят с трёх сторон. Проведи хотя бы четыре из шести до закрытия их ворот. Ищи бирюзовые контейнеры и ромб у въезда.',
   onSchedule:'Рейсы в срок',contractFee:'Надбавка за заказ',signedJobs:'Выполнено',takeJob:'Взять заказ',jobDeadline:'до срока',jobArrival:'прибытие через',scheduleClosed:'Все рейсы по расписанию завершены',scheduledVehicle:'Заказной транспорт',
   timetable:'Расписание по часам смены',fromRoad:'Въезд',arrivesAt:'Прибытие',dueAt:'Срок'
 });
 Object.assign(strings.en,{
-  entryQueued:'waiting for space at the entrance',shifts:'Shifts',contracts:'District contracts',schoolRun:'First bell',dockRun:'Loading at the quay',
+  bridgeFreight:'Freight corridor · two runs on time',padHint:'Controller · D-pad for roads, LB + D-pad for crossings, B for All Stop, X for detour, Menu to pause.',towAway:'Recovery truck clearing the lane',firstKit:'Your pay covers a piece of equipment. Which one would help you on the next shift?',menuJob:'District contracts are available at the shift desk.',planOffer:'Tight schedule · {n} runs due {s}s earlier',pedModifier:'Pedestrian key + direction',retrySave:'Retry saving',jamLesson:'Miro: clear the lead vehicle’s exit before opening the next approach.',entryQueued:'waiting for space at the entrance',shifts:'Shifts',contracts:'District contracts',schoolRun:'First bell',dockRun:'Loading at the quay',
   schoolRunBrief:'Three school buses are due through the neighbourhood. Get at least two through before their deadlines and give pedestrians a chance to cross. A diamond marks contract traffic.',
   dockRunBrief:'Two loading windows at the east quay. Trucks arrive from three approaches. Get at least four of the six through before their gates close. Look for teal containers and the diamond at the entrance.',
   onSchedule:'On-time runs',contractFee:'Contract premium',signedJobs:'Completed',takeJob:'Take contract',jobDeadline:'time left',jobArrival:'arrives in',scheduleClosed:'All scheduled runs have ended',scheduledVehicle:'Contract vehicle',

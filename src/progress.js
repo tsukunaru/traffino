@@ -1,4 +1,4 @@
-import { VEHICLES, MISSIONS, COSMETICS, BALANCE as B, RANKS, INTERSECTIONS, AD_COINS, TRAINING, SERVICE, CONTRACTS } from './config.js';
+import { VEHICLES, MISSIONS, COSMETICS, BALANCE as B, RANKS, INTERSECTIONS, AD_COINS, TRAINING, SERVICE, CONTRACTS, timetableQuota } from './config.js';
 import { clamp, medalFor } from './systems.js';
 export const SAVE_KEY='traffino.save.v2';
 const SAVE_VERSION = 6;
@@ -18,7 +18,7 @@ export function parseSave(raw) {
     for(const k of ['revision','reputation','coins','runs','adRewardRun'])s[k]=integer(x[k]);
     s.story=s.story.map((_,i)=>clamp(integer(x.story?.[i]),0,3));
     for(const k of Object.keys(s.best))s.best[k]=integer(x.best?.[k]);
-    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils'])s.totals[k]=statistic(x.totals?.[k]);
+    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo'])s.totals[k]=statistic(x.totals?.[k]);
     for(const id of Object.keys(CONTRACTS))s.contracts[id]=integer(x.contracts?.[id]);
     const career = s.career;
     career.served = integer(x.version < 3 ? s.totals.passed : x.career?.served);
@@ -152,7 +152,7 @@ export class Progress {
       }
       if(game.contract){
         bonus+=game.contract.fee;if(Object.hasOwn(this.data.contracts,game.mode))this.data.contracts[game.mode]++;
-        if(game.tightPlan&&game.stats.onSchedule>game.contract.objectives.find(o=>o.stat==='onSchedule').target){
+        if(game.tightPlan&&game.stats.onSchedule>timetableQuota(game.contract)){
           this.payroll.plan=SERVICE.planBonus;bonus+=SERVICE.planBonus;
         }
       }

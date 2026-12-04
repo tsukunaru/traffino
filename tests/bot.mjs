@@ -1,7 +1,7 @@
 import { BALANCE as B } from '../src/config.js';
-export function playBot(game) {
+export function playBot(game,stopWhen=()=>false) {
   let pedUntil=0,pedRequested=false;
-  for(let frame=0;frame<60*(Number.isFinite(game.duration)?game.duration+40:720)&&game.running;frame++) {
+  for(let frame=0;frame<60*(Number.isFinite(game.duration)?game.duration+40:720)&&game.running&&!stopWhen(game);frame++) {
     if(game.tutorial===0)game.command({type:'toggle',direction:0});
     if(game.tutorial===1&&game.stats.passed>0)game.command({type:'toggle',direction:0});
     if(game.tutorial===2)game.command({type:'toggle',direction:1});

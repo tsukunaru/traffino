@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VEHICLES, SERVICE, SCHOOL_PATH } from './config.js';
+import { VEHICLES, SERVICE, SCHOOL_PATH, SAILINGS, HOIST_SECONDS } from './config.js';
 
 export const PALETTE={cream:0xffe7b0,stone:0xe8cfa4,road:0x656974,ink:0x333c50,glass:0x476674,coral:0xde7058,mint:0x72b8ac,yellow:0xebbc55,lime:0xb8bd67,plum:0x785463,white:0xfff3d2};
 // Eight keyframes, with the final midnight repeating the first for a seamless day.
@@ -30,7 +30,9 @@ export function vehicleParts(kind,onDuty=false) {
     part(0,1.08,l*.26,w*.93,.8,l*.37,c);part(0,1.24,l*.447,w*.79,.43,.04,PALETTE.glass);
     const cargo=kind==='truck'?(onDuty?0x297b7b:0xd5af78):kind==='garbage'?0x689c7d:c;
     part(0,1.16,-l*.19,w*.99,1.10,l*.58,cargo);
+    if(onDuty&&kind==='truck')p.at(-1).container=true;
     part(0,1.76,-l*.20,w,.12,l*.60,kind==='firetruck'?0xffeed0:cargo);
+    if(onDuty&&kind==='truck')p.at(-1).container=true;
     for(const side of [-1,1])part(side*w*.47,1.24,l*.26,.045,.38,l*.24,PALETTE.glass);
     if(kind==='truck'||kind==='van')for(let i=0;i<3;i++)part(0,.9+i*.23,-l*.485,w*.85,.035,.03,PALETTE.cream);
     if(kind==='ambulance')for(const side of [-1,1]){part(side*w*.505,1.26,-l*.18,.03,.63,.19,0xe66d5c);part(side*w*.51,1.26,-l*.18,.03,.20,.65,0xe66d5c);part(side*w*.51,.7,0,.03,.12,l*.9,0xde6a58);}
@@ -218,6 +220,7 @@ const brassColor=0xd79a48;
 
 function drawQuay(v, g, e) {
   const p = PALETTE;
+  v.quayTarget={x:21.4,z:-17};
   // The east approach continues over a causeway between the two basins.
   for (const side of [-1, 1]) {
     const length = e - 5.4;
@@ -232,7 +235,7 @@ function drawQuay(v, g, e) {
       if(z+3.1<e-1)v.box(g,e-6.15,1.25,side*(z+1.55),.15,.12,3.12,p.glass);
     }
   }
-  const x=e-3, z=-19;
+  const x=e-3, z=23;
   v.mesh(g,'cylinder',x,.60,z,4.2,.52,4.2,p.stone);
   for(let i=0;i<5;i++){
     const diameter=2.65-.19*i;
@@ -254,19 +257,93 @@ function drawQuay(v, g, e) {
   v.box(g,boatX,2.64,boatZ+.60,2.03,.20,2.23,p.coral);
   v.mesh(g,'cylinder',boatX,2.2,boatZ-1.0,.59,1.55,.59,p.ink);
   v.mesh(g,'cylinder',boatX,2.90,boatZ-1.0,.66,.30,.66,p.yellow);
-  const craneX=15;
-  for(const offset of [-1.4,1.4]) {
-    v.box(g,craneX+offset,3.5,-18,.65,7,.8,p.yellow);
-    v.box(g,craneX,3.6,-18,.27,6.6,.38,p.yellow).rotation.z=offset>0?.42:-.42;
+  for(const railX of [16.4,20.8]){
+    v.box(g,railX,.26,-17.5,.17,.13,20.2,p.glass);
+    for(let i=0;i<15;i++)v.box(g,railX,.18,-26.8+i*1.32,.68,.10,.26,0x956f54);
   }
-  v.box(g,craneX+2.5,7.1,-18,9.8,.7,1.2,p.yellow);
-  v.box(g,craneX-1.3,7.9,-18,2.0,1.45,1.7,p.glass);
-  for(let i=0;i<6;i++){v.box(g,craneX-.9+i*1.26,7.59,-18,.12,1.35,.15,p.yellow).rotation.z=-.76;}
-  v.box(g,craneX+2.5,8.02,-18,9.7,.16,.25,p.yellow);
-  for(const [cx,cy,cz,color] of [[16,1.15,-11,p.mint],[16,1.15,-14,p.coral],[16,3.05,-14,p.yellow]]) {
+  if(!v.geometry.bargeHull){
+    const hull=new THREE.Shape();
+    hull.moveTo(-1.30,-4.55);hull.quadraticCurveTo(-1.49,-4.55,-1.49,-4.2);
+    hull.lineTo(-1.49,3.49);hull.quadraticCurveTo(-1.35,4.22,0,4.85);
+    hull.quadraticCurveTo(1.35,4.22,1.49,3.49);hull.lineTo(1.49,-4.2);
+    hull.quadraticCurveTo(1.49,-4.55,1.30,-4.55);hull.closePath();
+    v.geometry.bargeHull=new THREE.ExtrudeGeometry(hull,{depth:.42,bevelSize:.12,bevelThickness:.11,bevelSegments:2,curveSegments:5}).rotateX(-Math.PI/2);
+  }
+  for(const ship of Object.values(SAILINGS)){
+    const bx=24.8,bz=ship.z;
+    // A landing outside the crane rails keeps the signaler clear of suspended loads.
+    v.box(g,21.64,.18,bz+3.46,1.56,.18,2.38,p.stone);
+    for(const dz of [2.74,4.14]){
+      v.mesh(g,'cylinder',22.16,.47,bz+dz,.26,.45,.26,p.ink);
+      v.mesh(g,'cylinder',22.16,.69,bz+dz,.36,.10,.36,p.yellow);
+    }
+    v.mesh(g,'bargeHull',bx,.44,bz,1,1,1,ship.color);
+    v.mesh(g,'bargeHull',bx,.92,bz,.98,.18,.99,p.cream);
+    for(const side of [-1,1]){
+      v.box(g,bx+side*1.32,1.13,bz,.12,.19,7.10,ship.color);
+      for(const dz of [-2.7,.3,2.6])v.mesh(g,'torus',bx+side*1.64,.78,bz+dz,.73,.73,.73,p.ink).rotation.y=Math.PI/2;
+    }
+    v.box(g,bx,1.48,bz+3.67,2.13,.91,1.62,ship.color);
+    v.box(g,bx,1.77,bz+3.67,2.16,.33,1.65,p.glass);
+    v.box(g,bx,2.01,bz+3.67,2.32,.17,1.83,p.cream);
+    v.mesh(g,'torus',bx+1.09,1.47,bz+3.59,.66,.66,.66,p.coral).rotation.y=Math.PI/2;
+    for(const side of [-1,1])v.box(g,bx+side*1.09,1.76,bz+3.68,.07,.35,.08,p.cream);
+    for(const side of [-1,0,1])v.box(g,bx+side*.88,1.76,bz+2.84,.085,.38,.07,p.cream);
+    v.mesh(g,'cylinder',bx+.62,2.31,bz+3.90,.37,.69,.37,p.ink);
+    for(let i=0;i<ship.mark.length;i++)v.mesh(g,'cylinder',bx+.62,2.25+i*.18,bz+3.90,.39,.09,.39,p.cream);
+    for(let i=0;i<3;i++)v.box(g,bx,1.025,bz-3+i*2.35,1.74,.07,2.17,0x7f9188);
+  }
+  for(const [cx,cy,cz,color] of [[12.8,1.15,-12,p.mint],[12.8,1.15,-15,p.coral],[12.8,3.05,-15,p.yellow]]) {
     v.box(g,cx,cy,cz,4.6,1.85,2.1,color);
     for(let rib=-2;rib<=2;rib+=.5)v.box(g,cx+rib,cy,cz+1.06,.10,1.6,.12,color);
   }
+}
+
+export function drawPortCrane(v,game){
+  const box=(x,y,z,w,h,d,c,rz=0)=>v.instance(v.cars,x,y,z,w,h,d,c,0,0,rz);
+  const homeZ=-17.5,shore=18.6,deck=24.8,high=4.8;
+  let z=homeZ,x=shore,hook=high,workingBerth=null;
+  // The spreader returns home before the next accepted container can use the crane.
+  const ease=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
+  if(game.mode==='dockRun')for(const order of game.orders){
+    if(order.liftAt===undefined)continue;
+    const t=(game.time-order.liftAt)/HOIST_SECONDS,ship=SAILINGS[order.sailing];
+    const bay=ship.z-3+order.bay*2.35;
+    const quayTop=1.48, deckTop=2.28;
+    let cx=t>=.76?deck:shore,top=t>=.76?deckTop:quayTop;
+    if(t>=0&&t<1){
+      if(t>=.15&&t<.86)workingBerth=ship;
+      z=homeZ+(bay-homeZ)*(ease(t,0,.15)-ease(t,.86,1));
+      x=shore+(deck-shore)*(ease(t,.37,.63)-ease(t,.86,1));
+      hook=high-(high-quayTop)*(ease(t,.15,.25)-ease(t,.25,.37))
+        -(high-deckTop)*(ease(t,.63,.76)-ease(t,.76,.86));
+      if(t>=.25&&t<.76){cx=x;top=hook;}
+    }
+    box(cx,top-.58,bay,1.57,1.16,2.17,ship.color);
+    for(const side of [-1,1]){
+      for(let rib=0;rib<5;rib++)box(cx+side*.79,top-.58,bay-.82+rib*.41,.05,1.01,.07,ship.color);
+      box(cx,top-.56,bay+side*.95,1.62,1.18,.08,0xe9cf88);
+    }
+  }
+  for(const leg of [16.4,20.8]){
+    box(leg,.55,z,.64,.44,2.4,PALETTE.ink);
+    for(const side of [-1,1]){
+      box(leg,3.38,z+side*.84,.28,5.51,.27,PALETTE.yellow);
+      v.instance(v.wheels,leg,.43,z+side*.86,.40,.30,.40,PALETTE.ink,0,0,Math.PI/2);
+    }
+  }
+  for(const side of [-1,1]){
+    box(20.8,6.27,z+side*.69,10.8,.32,.21,PALETTE.yellow);
+    box(20.8,7.13,z+side*.69,10.8,.14,.16,PALETTE.yellow);
+    for(let j=0;j<8;j++)box(16+j*1.34,6.70,z+side*.69,.12,1.52,.11,PALETTE.yellow,j%2?.94:-.94);
+  }
+  box(16.42,5.70,z+1.24,1.21,.95,1.14,PALETTE.glass);
+  box(16.42,6.22,z+1.24,1.35,.13,1.28,PALETTE.cream);
+  box(x,6.22,z,1.33,.40,1.68,PALETTE.ink);
+  for(const side of [-1,1])box(x+side*.55,(6.04+hook+.14)/2,z,.046,6.04-hook-.14,.046,PALETTE.ink);
+  box(x,hook+.10,z,1.58,.16,2.10,PALETTE.yellow);
+  for(const ship of Object.values(SAILINGS))
+    v.person(21.54,ship.z+3.46,-ship.mark.length,game.time,false,2.4,workingBerth===ship?'guide':'idle');
 }
 
 function dutyStation(v, city) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Progress, freshSave, parseSave, SAVE_KEY } from '../src/progress.js';
 import { Simulation } from '../src/simulation.js';
-import { BALANCE, SERVICE, CONTRACTS } from '../src/config.js';
+import { BALANCE, SERVICE, CONTRACTS, HOIST_SECONDS } from '../src/config.js';
 import { playBot } from './bot.mjs';
 
 test('school patrol waits for the tail and credits the same pupils only at the door',()=>{
@@ -63,6 +63,34 @@ test('a blocked entrance holds its manifest while other approaches can dispatch'
   assert.equal(load.order.status,'missed');
   g.pass(load);assert.equal(g.stats.onSchedule,0);
   assert.equal(g.stats.passed,2);
+});
+
+test('each berth needs its own timely loads and simultaneous handoffs queue at the crane',()=>{
+  for(const [first,second,expected] of [[3,1,'goal'],[1,3,'goal'],[2,2,'complete'],[3,2,'complete']]){
+    const g=new Simulation({mode:'dockRun',director:false,skills:['volume'],tightPlan:true});
+    for(const [start,count] of [[0,first],[3,second]]){
+      for(const order of g.orders.slice(start,start+count)){
+        g.time=g.elapsed=order.due;
+        const truck=g.spawn(order.direction,'truck',order.turn);truck.order=order;order.status='enroute';g.pass(truck);
+      }
+    }
+    const loads=g.orders.filter(o=>o.status==='delivered');
+    assert.ok(loads.every((o,i)=>!i||o.liftAt>=loads[i-1].liftAt+HOIST_SECONDS));
+    g.stats.passed=g.level.goal;g.elapsed=g.duration;g.tick();
+    assert.deepEqual([g.stats.gullCargo,g.stats.waveCargo,g.reason],[first,second,expected]);
+    const pay=new Progress().finish(g);
+    assert.equal(pay.bonus,expected==='goal'?0:BALANCE.completionCoins+g.contract.fee+(first+second>4?SERVICE.planBonus:0));
+    assert.equal(pay.coins>0,expected==='complete');
+  }
+});
+
+test('dispatch points to actionable freight and counts the cars ahead of it',()=>{
+  const g=new Simulation({mode:'dockRun',director:false});
+  const lead=g.spawn(3,'car',0);lead.s=12;g.elapsed=10;g.tick();
+  assert.equal(g.waitingFreight.order,g.orders[1]);assert.equal(g.waitingFreight.ahead,0);
+  const north=g.vehicles.find(v=>v.active&&v.order===g.orders[1]);north.committed=true;
+  assert.equal(g.waitingFreight.order,g.orders[0]);assert.equal(g.waitingFreight.ahead,1);
+  g.orders[0].status='missed';assert.equal(g.waitingFreight,null);
 });
 
 test('old profiles keep earnings and receive service credit exactly once', () => {

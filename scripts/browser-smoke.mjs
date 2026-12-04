@@ -91,7 +91,7 @@ try {
     check('completed shift pays the displayed total into the saved wallet',await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false)),coins=document.querySelector('.result-grid div:last-child strong');return s.story[0]>0&&s.career.served>=5&&s.coins===Number(coins?.textContent)&&s.coins>s.career.served;})()`));
     await shot('windows-paid-duty');
     // Upgrade an older playtest profile through the packaged UI in this disposable browser profile.
-    const legacy={...freshSave(),version:2,coins:149,story:[2,0,0,0,0,0,0,0],totals:{passed:90},updatedAt:Date.now()};
+    const legacy={...freshSave(),version:2,coins:149,reputation:420,story:[2,0,0,0,0,0,0,0],totals:{passed:90},updatedAt:Date.now()};
     legacy.settings.language='ru';
     const previousBoot=await evaluate('performance.timeOrigin');
     await evaluate(`window.traffinoProfile.remove(false);window.traffinoProfile.remove(true);localStorage.setItem(${JSON.stringify(SAVE_KEY)},${JSON.stringify(JSON.stringify(legacy))})`);
@@ -123,6 +123,12 @@ try {
     await click('#road-0');
     await wait('document.querySelector("#hud-objectives").textContent.includes("Ученики в школе: 3/3")');
     check('the class reaches the school while traffic resumes',await evaluate('document.querySelector("#road-0").getAttribute("aria-pressed")==="true" && document.querySelector("#mentor").hidden'));
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');await click('[data-action="contract"][data-value="dockRun"]');
+    await wait('!document.querySelector("#road-3 .order-tag").hidden');
+    check('west freight shows its ship on the approach',await evaluate('document.querySelector("#road-3 .order-tag").textContent==="I" && document.querySelector("#road-3").getAttribute("aria-label").includes("Чайка")'));
+    await click('#road-3');await wait('document.querySelector("#hud-objectives").textContent.includes("Чайка: 1/2")');
+    check('the packaged quay books a real truck to the correct vessel',await evaluate('document.querySelector("#hud-objectives").textContent.includes("Волна: 0/2")'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {
@@ -228,7 +234,15 @@ try {
     await click('[data-action="pause"]');const timer=await evaluate('__traffino.game.elapsed');await sleep(150);
     check('paused timetables hold the shift clock',await evaluate('__traffino.game.elapsed')===timer);await click('[data-action="resume"]');
     await wait('!document.querySelector("#toast").classList.contains("show")');
-    await shot('dock-duty','webp');await evaluate('solveDuty(__traffino.game)');
+    await shot('dock-duty','webp');
+    await evaluate(`solveDuty(__traffino.game,g=>g.stats.waveCargo>=2 && g.orders.some(o=>o.sailing==='waveCargo' && g.time-o.liftAt>2.35 && g.time-o.liftAt<3.1))`);
+    check('both ships actually receive scheduled trucks',await evaluate('__traffino.game.running&&__traffino.game.stats.gullCargo>=2&&__traffino.game.stats.waveCargo>=2'));
+    await click('[data-action="pause"]');await click('[data-action="photo"]');
+    await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='4';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.02 && Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+    check('both landings are staffed during the lift',await evaluate('__traffino.view.crowd.at(-1).body.count>=2'));
+    await click('[data-action="hidePhoto"]');await shot('freight-berths','webp');await click('.photo-reveal');
+    await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');await evaluate('solveDuty(__traffino.game)');
     check('signed freight job and its premium appear in results',await evaluate('__traffino.game.reason==="complete" && __traffino.game.stats.onSchedule>=4 && __traffino.reward.bonus===16 && document.querySelector(".pay-slip").textContent.includes("◈ 12")'));
     await click('[data-action="retry"]');await wait('__traffino.screen==="gameplay"');
     const trafficSeed=await evaluate('__traffino.game.seed');
@@ -334,6 +348,18 @@ try {
     }
     const equipped=await evaluate(`(()=>{const a=__traffino,v=a.view;v.setMap(${JSON.stringify(INTERSECTIONS[0])},{learned:['radio','dividend'],certified:['board','ledger']});v.render(a.game,.016,a.viewSettings());return v.renderer.info.render.calls;})()`);
     check('fully equipped station stays within draw budget',equipped<140);
+    for(const mode of ['dockRun','highway']){
+      const full=await evaluate(`(()=>{
+        const a=__traffino,v=a.view,g=new a.game.constructor({mode:'${mode}',incident:'crash',seed:28,director:false});
+        g.clearTraffic();g.timeOfDay=.94;v.setMap(g.map);v.bind(g);
+        for(let i=0;i<g.vehicles.length;i++)g.spawn(g.directions[i%g.directions.length],'car',0).s=15;
+        v.render(g,0,a.viewSettings());
+        const meshes=[v.chassis,v.cars,v.cabs,v.wheels,v.hubs,v.lights,v.beams,v.fumes,...v.crowdBatches];
+        const valid=v.wheels.count>g.vehicles.length*4 && meshes.every(m=>m.count<=m.instanceMatrix.count);
+        v.setMap(a.game.map);v.bind(a.game);return valid;
+      })()`);
+      check(mode+' keeps every wheel and light within GPU buffers at full traffic capacity',full);
+    }
     await evaluate('__traffino.show("menu");__traffino.action("progress");__traffino.action("postView")');
     await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.04&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
     await shot('station-detail');

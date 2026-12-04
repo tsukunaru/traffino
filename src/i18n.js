@@ -222,7 +222,7 @@ Object.assign(strings.ru,{
   schoolRoute:'Школьный маршрут',pupils:'Ученики в школе',classArrived:'Все трое в школе',schoolWait:'Вижу троих у северной зебры.',schoolWaitHint:'Дай общий стоп. Дождись, пока последняя машина освободит переход.',
   schoolReady:'Дорога свободна. Пускай ребят!',schoolReadyHint:'Нажми на значок пешехода у северной зебры или {key}.',
   schoolWalk:'Ребята ещё переходят.',schoolWalkHint:'Подожди, пока вся группа поднимется на тротуар.',schoolPath:'Всё, ребята на тротуаре.',schoolPathHint:'Теперь можно пропускать машины. До дверей школы они дойдут сами.',
-  dockRunBrief:'У восточного причала два окна погрузки. Грузовики подходят с трёх сторон. Проведи хотя бы четыре из шести до закрытия их ворот. Ищи бирюзовые контейнеры и ромб у въезда.',
+  gullCargo:'I · Чайка',waveCargo:'II · Волна',quay:'Грузовые причалы',aheadOfLoad:'Впереди машин',toBerth:'Едет к причалу',dockRunBrief:'Сначала грузи «Чайку», затем «Волну». Каждому судну нужны два из трёх контейнеров до своего срока. Бирюзовый груз идёт на первый борт, рыжий — на второй.',
   onSchedule:'Рейсы в срок',contractFee:'Надбавка за заказ',signedJobs:'Выполнено',takeJob:'Взять заказ',jobDeadline:'до срока',jobArrival:'прибытие через',scheduleClosed:'Все рейсы по расписанию завершены',scheduledVehicle:'Заказной транспорт',
   timetable:'Расписание по часам смены',fromRoad:'Въезд',arrivesAt:'Прибытие',dueAt:'Срок'
 });
@@ -232,7 +232,7 @@ Object.assign(strings.en,{
   schoolRoute:'School walk',pupils:'Pupils at school',classArrived:'All three are at school',schoolWait:'Three pupils at the north zebra.',schoolWaitHint:'Call All Stop. Let the last vehicle clear their crossing.',
   schoolReady:'The crossing is clear. Your call!',schoolReadyHint:'Select the walking figure at the north zebra or press {key}.',
   schoolWalk:'Watch for the last satchel.',schoolWalkHint:'Wait for the whole group to reach the pavement.',schoolPath:'They are all on the pavement.',schoolPathHint:'You can release traffic. They will walk the rest of the way to school.',
-  dockRunBrief:'Two loading windows at the east quay. Trucks arrive from three approaches. Get at least four of the six through before their gates close. Look for teal containers and the diamond at the entrance.',
+  gullCargo:'I · Gull',waveCargo:'II · Wave',quay:'Freight berths',aheadOfLoad:'Vehicles ahead',toBerth:'Heading to the quay',dockRunBrief:'Load Gull first, then Wave. Each ship needs two of its three containers before its own deadline. Teal loads belong to the first ship and orange loads to the second.',
   onSchedule:'On-time runs',contractFee:'Contract premium',signedJobs:'Completed',takeJob:'Take contract',jobDeadline:'time left',jobArrival:'arrives in',scheduleClosed:'All scheduled runs have ended',scheduledVehicle:'Contract vehicle',
   timetable:'Schedule on the shift clock',fromRoad:'Approach',arrivesAt:'Arrival',dueAt:'Deadline'
 });

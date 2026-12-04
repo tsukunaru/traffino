@@ -1,4 +1,4 @@
-import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B } from './config.js';
+import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, timetableQuota } from './config.js';
 import { ROAD_DUTY, BRIDGE_FREIGHT } from './highway.js';
 import { translator } from './i18n.js';
 const icons={survey:'M3 4l6-2 6 2 6-2v17l-6 2-6-2-6 2zM9 2v17m6-15v17',crew:'M4 15h16m-15 0v-3a7 7 0 0 1 5-7m4 0a7 7 0 0 1 5 7v3m-9-7V3h4v5M3 16h18v3H3z',board:'M3 3h18v14H3zM8 21l2-4m4 0 2 4M7 12V7m-2 2 2-2 2 2m4 4v-2l4-3m-3 0h3v3',radio:'M6 9h12v12H6zM8 9V2m5 2q3 0 4 3m-5 5h3m-6 4h6',ledger:'M5 3h13a1 1 0 0 1 1 1v17H6a2 2 0 0 1-2-2V5a2 2 0 0 1 1-2zM8 3v15m3-10h5m-5 4h5',dividend:'M3 6h18v13H3zM3 10h18m-12 6 3-3 2 1 3-3',play:'M8 5l11 7-11 7z',pause:'M8 5v14M16 5v14',back:'M14 5l-7 7 7 7',gear:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',car:'M5 9l2-5h10l2 5M4 9h16v9H4zM6 18v3M18 18v3M7 13h2M15 13h2',star:'M12 3l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L3 10l6-1z',flag:'M5 22V3l14 1v10L5 13',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v6l4 2',person:'M12 3v1M9 8h6M12 6v9M7 12l5-5 5 5M12 15l-4 6M12 15l4 6',camera:'M3 7h5l2-3h4l2 3h5v14H3zM12 10a4 4 0 1 0 0 8 4 4 0 0 0 0-8',sound:'M3 9h4l5-4v14l-5-4H3zM16 8q5 4 0 8',lock:'M6 10h12v11H6zM8 10V6a4 4 0 0 1 8 0v4'};
@@ -16,7 +16,7 @@ export class UI {
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
     else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card"><span class="eyebrow">${t('pause')}</span><h1>${t('paused')}</h1><p>${t('pauseHint')}</p>${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
-    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer',...(a.game.highway?[]:['street']),...(a.view.incidentPoint?['incident']:[])].map(k=>`<option value="${['district','officer','street','incident'].indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
+    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer',...(a.game.highway?[]:['street']),...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'?['quay']:[])].map(k=>`<option value="${['district','officer','street','incident','quay'].indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
     else if(a.screen==='dispatch')this.root.innerHTML=this.dispatch();
@@ -49,9 +49,9 @@ export class UI {
         return `<article class="contract-card"><header><span>${t(district.id)}</span><b>${job.duration} ${t('seconds')}</b></header>
           <div class="contract-art"><img src="${images[job.vehicle]}" width="160" height="110" alt=""></div><h2>${t(id)}</h2><p>${t(id+'Brief')}</p>
           <p class="contract-quota">${t('assignmentCars').replace('{n}',job.goal)} ${this.objectives(job)}</p>
-          <details><summary>${t('timetable')}</summary><table><thead><tr><th>${t('fromRoad')}</th><th>${t('arrivesAt')}</th><th>${t('dueAt')}</th></tr></thead><tbody>${job.runs.map(run=>`<tr><td>${t(DIRS[run.direction])}</td><td>${clock(job.duration-run.at)}</td><td>${clock(job.duration-run.due)}</td></tr>`).join('')}</tbody></table></details>
+          <details><summary>${t('timetable')}</summary><table><thead><tr><th>${t('fromRoad')}</th><th>${t('arrivesAt')}</th><th>${t('dueAt')}</th></tr></thead><tbody>${job.runs.map(run=>`<tr><td>${run.sailing?SAILINGS[run.sailing].mark+' · ':''}${t(DIRS[run.direction])}</td><td>${clock(job.duration-run.at)}</td><td>${clock(job.duration-run.due)}</td></tr>`).join('')}</tbody></table></details>
           <footer><b>${t('contractFee')} +${job.fee} ◈</b>${s.contracts[id]?`<small>${t('signedJobs')} · ${s.contracts[id]}</small>`:''}</footer>
-          ${this.button(open?t('takeJob'):lock,'contract',id,'primary',!open,open?'play':'lock')}${open&&p.hasSkill('volume')?this.button(t('planOffer').replace('{n}',job.objectives.find(o=>o.stat==='onSchedule').target+1).replace('{s}',SERVICE.planAdvance)+' · +'+SERVICE.planBonus+' ◈','tightContract',id):''}</article>`;
+          ${this.button(open?t('takeJob'):lock,'contract',id,'primary',!open,open?'play':'lock')}${open&&p.hasSkill('volume')?this.button(t('planOffer').replace('{n}',timetableQuota(job)+1).replace('{s}',SERVICE.planAdvance)+' · +'+SERVICE.planBonus+' ◈','tightContract',id):''}</article>`;
       }).join('')}</div>`;
     }
     return tabs+`<p class="panel-intro">${t('storyDesc')}</p><div class="shift-grid">${STORY.map((l,i)=>`<button class="shift-card ${s.story[i]?'completed':''}" data-action="brief" data-value="${i}" ${i>0&&!s.story[i-1]?'disabled':''}><span class="shift-number">${String(i+1).padStart(2,'0')}</span><span><small>${t('shift')} ${i+1} · ${l.duration}${t('seconds')}</small><strong>${t('shift'+i)}</strong><span class="medal-stars">${s.story[i]?'★'.repeat(s.story[i])+'☆'.repeat(3-s.story[i]):i>0&&!s.story[i-1]?t('locked'):'○ ○ ○'}</span></span></button>`).join('')}</div><p class="muted">${t('medalHint')}</p>`;}
@@ -105,10 +105,15 @@ export class UI {
     else if(event) banner.textContent=t(event.phase==='warning'?'eventSoon':'eventActive')+' · '+t(event.kind)+' · '+t(DIRS[event.direction])+' · '+(event.phase==='clearing'?t('siteClearing'):Math.ceil(event.remaining)+t('seconds'));
     else if(g.orders&&!g.highway){
       const active=g.orders.reduce((best,o)=>o.status==='enroute'&&(!best||o.due<best.due)?o:best,null),next=g.orders.find(o=>o.status==='scheduled');
-      const order=active??next;
+      const freight=g.mode==='dockRun'?g.waitingFreight:null;
+      const order=freight?.order??active??next;
       const status=active?t('jobDeadline'):t('jobArrival');
       const clockText=order&&!active&&order.at<=g.elapsed?t('entryQueued'):order?status+' '+Math.max(0,Math.ceil((active?order.due:order.at)-g.elapsed))+t('seconds'):'';
       banner.textContent=order?'◆ '+t(g.contract.vehicle)+' · '+t(DIRS[order.direction])+' · '+clockText:t('scheduleClosed')+' · '+g.stats.onSchedule+'/'+g.orders.length;
+      if(order?.sailing){
+        const lane=active&&!freight?t('toBerth'):t(DIRS[order.direction]);
+        banner.textContent=[t(order.sailing),lane,freight?.ahead?t('aheadOfLoad')+' '+freight.ahead:'',clockText].filter(Boolean).join(' · ');
+      }
     }
     else if(g.highway){
       const h=g.highway,green=g.directions.find(d=>g.signals[d]);
@@ -141,7 +146,9 @@ export class UI {
       el.state.textContent=t(pending?'queuedGreen':g.signals[d]?'go':'stopped');
       el.queue.textContent=q.count>0?String(q.count):'';
       const lane=g.lanes[d], first=lane.findIndex(car=>car.active&&!car.committed);
-      el.order.hidden=!g.orders||!lane.some(car=>car.active&&!car.committed&&car.order?.status==='enroute');
+      const marked=g.orders&&lane.find(car=>car.active&&!car.committed&&car.order?.status==='enroute')?.order;
+      el.order.hidden=!marked;
+      el.order.textContent=marked?.sailing?SAILINGS[marked.sailing].mark:'◆';
       const lead=lane[first], next=first>=0 && this.app.progress.hasSkill('board') && lane.find((car,index)=>index>first&&car.active&&!car.committed);
       const arrows=['↑','↰','↱'];
       el.turn.textContent=(lead?arrows[lead.turn]:'')+(next?' › '+arrows[next.turn]:'');
@@ -149,7 +156,8 @@ export class UI {
       const turns=['turnStraight','turnLeft','turnRight'];
       const label=[t(DIRS[d]),el.state.textContent,!el.order.hidden&&t('scheduledVehicle'),t('queue')+' '+q.count,lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
       const action=t(pending?'cancelGreen':g.signals[d]?'closeLane':'openLane');
-      el.button.setAttribute('aria-label',label+' · '+action);el.button.title=label+' · '+action;
+      const manifest=marked?.sailing?' · '+t(marked.sailing):'';
+      el.button.setAttribute('aria-label',label+manifest+' · '+action);el.button.title=label+manifest+' · '+action;
       const crossing=v.crossingPoint(d),active=g.crossingOccupied(d);el.ped.hidden=!g.waitingPeople[d]&&!active;el.ped.style.left=crossing.x+'px';el.ped.style.top=crossing.y+'px';el.ped.querySelector('span').textContent=active?'•••':g.waitingPeople[d];el.ped.disabled=active;el.ped.title=this.app.progress.data.settings.pedKey+' + '+['W','D','S','A'][d];el.ped.setAttribute('aria-keyshortcuts',el.ped.title.replaceAll(' ',''));el.ped.classList.toggle('walking',active);el.ped.setAttribute('aria-label',t('pedButton')+' · '+t(DIRS[d])+' · '+g.waitingPeople[d]);
     }
     const teaching=g.mode==='story'&&(g.tutorial<4||g.elapsed<9);

@@ -27,7 +27,7 @@ export function drawRoadSite(view,game) {
         view.instance(view.lights,x+side*(i*.21-.21),1.69+sign*i*.115,z,.15,.15,.17,Math.floor(game.time*3)%3===i?cream:amber);
     }
     const workerZ=h.kind==='crash'?1.3:-1.5;
-    view.person(lane+side*(1.20+cleared*1.38),workerZ-cleared*8,-1,game.time,cleared>0,-side*Math.PI/2,cleared===0);
+    view.person(lane+side*(1.20+cleared*1.38),workerZ-cleared*8,-1,game.time,cleared>0,-side*Math.PI/2,cleared===0?'drill':null);
     if(cleared>.06&&cleared<.67){
       const x=lane+side*(1.20+cleared*1.38);
       view.instance(view.wheels,x+.26,.98,workerZ-cleared*8,.21,.34,.21,orange);
@@ -91,7 +91,7 @@ export function drawRoadSite(view,game) {
   }
   const driller=rotate(.07,deployed?-.73:-.4,site.direction);
   const lookout=rotate(deployed?1.22:.48,deployed?1.28:-1.48,site.direction);
-  view.person(origin.x+driller.x,origin.z+driller.z,-1,game.time,false,angle,deployed);
+  view.person(origin.x+driller.x,origin.z+driller.z,-1,game.time,false,angle,deployed?'drill':null);
   view.person(origin.x+lookout.x,origin.z+lookout.z,-2,game.time,false,angle+2.65);
 }
 

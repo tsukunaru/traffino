@@ -1,4 +1,4 @@
-import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, SCHOOL_PATH } from './config.js';
+import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, SCHOOL_PATH, HOIST_SECONDS } from './config.js';
 import { makeRoutes, conflictMatrix, sample, overlaps, rotate } from './routes.js';
 import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from './systems.js';
 
@@ -38,6 +38,7 @@ export class Simulation {
     this.level=mode==='story'?STORY[shift]:mode==='highway'?(this.contract??ROAD_DUTY):this.contract; this.duration=this.level?.duration??(mode==='rush'?B.rushDuration:Infinity);
     if(this.level?.objectives?.some(o=>o.stat==='pedestrians'))this.waitingPeople[1]=3;
     if(mode==='schoolRun'){this.waitingPeople[0]=3;this.stats.pupils=0;}
+    if(mode==='dockRun'){this.stats.gullCargo=0;this.stats.waveCargo=0;this.craneFreeAt=0;}
     // Rush Hour rewards clearing every approach between collisions.
     this.circuit = mode === 'rush' ? new Set() : null;
     this.stats.circuits = 0;
@@ -288,6 +289,11 @@ export class Simulation {
     if(v.order?.status==='enroute'){
       v.order.status='delivered';
       this.stats.onSchedule++;
+      if(v.order.sailing){
+        this.stats[v.order.sailing]++;
+        v.order.liftAt=Math.max(this.time,this.craneFreeAt);
+        this.craneFreeAt=v.order.liftAt+HOIST_SECONDS;
+      }
       this.emit('orderDelivered',v);
     }
     this.stats.passed++; if(def.bus)this.stats.buses++; else this.stats.cars++;
@@ -399,6 +405,24 @@ export class Simulation {
         this.stats.pedestrians++;this.stats.score+=Math.round(B.score.pedestrian*this.flow);this.emit('pedestrianPassed',p);
       }
     }
+  }
+
+  get waitingFreight(){
+    let best=null;
+    for(const lane of this.lanes){
+      let ahead=0;
+      for(const car of lane){
+        if(!car.active||car.committed)continue;
+        const order=car.order;
+        if(order?.sailing&&order.status==='enroute'){
+          const distance=car.route.entry-car.s;
+          if(!best||order.due<best.order.due||order.due===best.order.due&&
+            (ahead<best.ahead||ahead===best.ahead&&distance<best.distance))best={order,ahead,distance};
+        }
+        ahead++;
+      }
+    }
+    return best;
   }
 
   updateTimetable() {

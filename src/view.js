@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BALANCE as B, VEHICLES, COSMETICS, SCHOOL_PATH } from './config.js';
+import { BALANCE as B, VEHICLES, COSMETICS, SCHOOL_PATH, SAILINGS } from './config.js';
 import { rotate } from './routes.js';
-import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity } from './art.js';
+import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity, drawPortCrane } from './art.js';
 
 import { figureParts, joints, residents, residentAt, classmates, belongings, outerwear, roadWorker, paintUniform } from './figures.js';
 
@@ -60,10 +60,14 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     sidewall.quadraticCurveTo(.487,.36,.363,.408);sidewall.lineTo(.14,.474);
     sidewall.lineTo(-.32,.48);sidewall.quadraticCurveTo(-.50,.45,-.50,.21);sidewall.closePath();
     this.geometry.chassis=new THREE.ExtrudeGeometry(sidewall,{depth:.91,bevelEnabled:true,bevelSize:.034,bevelThickness:.036,bevelSegments:2,curveSegments:6}).translate(0,0,-.455).rotateY(-Math.PI/2);
-    this.chassis=this.instances(B.capacity+4,'chassis');
+    const fleet=B.capacity+2; // The highway adds two wrecks outside the traffic pool.
+    this.chassis=this.instances(fleet,'chassis');
     this.models=Object.fromEntries(Object.keys(VEHICLES).map(kind=>[kind,vehicleParts(kind)]));
     this.dutyModels=Object.fromEntries(['truck','schoolbus'].map(kind=>[kind,vehicleParts(kind,true)]));
-    this.cars=this.instances(B.capacity*55,'box');this.cabs=this.instances(B.capacity,'cab');this.wheels=this.instances(B.capacity*4,'cylinder');this.hubs=this.instances(B.capacity*4,'cylinder');this.lights=this.instances(B.capacity*10,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
+    this.cars=this.instances(fleet*55,'box');this.cabs=this.instances(fleet,'cab');
+    // Cones and the recovery truck share the wheel batch; the school bell uses one hub.
+    this.wheels=this.instances(fleet*4+21,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
+    this.lights=this.instances(fleet*10+16,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
     this.figureStyles=[...residents.keys(),'worker'];
     this.residentModels=this.figureStyles.map(style=>figureParts(style));
     this.crowd=this.residentModels.map(parts=>Object.fromEntries(Object.entries(parts).map(([joint,geometry])=>{
@@ -81,10 +85,10 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.crowdBatches=[...this.crowd.flatMap(rig=>Object.values(rig)),...this.luggage,...this.garments];const glow=this.radialTexture();
     // ponytail: pooled light decals do not light nearby geometry; use clustered lights only if that becomes necessary.
     this.lightPools=this.instances(28,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffd386,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.lightPools.castShadow=false;
-    this.beams=this.instances(B.capacity,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffe4ad,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.beams.castShadow=false;
-    this.fumes=this.instances(B.capacity*3,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:.85,depthWrite:false}));this.fumes.castShadow=this.fumes.receiveShadow=false;
+    this.beams=this.instances(fleet,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffe4ad,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.beams.castShadow=false;
+    this.fumes=this.instances(fleet*3,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:.85,depthWrite:false}));this.fumes.castShadow=this.fumes.receiveShadow=false;
     this.particles=this.instances(72,'sphere',new THREE.MeshBasicMaterial({toneMapped:false}));this.particles.castShadow=false;this.effects=Array.from({length:72},()=>({life:0}));this.effectIndex=0;
-    this.motion=Array.from({length:B.capacity+2},()=>({serial:-1,speed:0,yaw:0,pitch:0,roll:0,wheel:0}));
+    this.motion=Array.from({length:fleet},()=>({serial:-1,speed:0,yaw:0,pitch:0,roll:0,wheel:0}));
     this.routeGroup=new THREE.Group();this.scene.add(this.routeGroup);this.routeLines=[];this.showRoutes=true;this.debugRoutes=false;this.shakeLeft=0;
     this.skyKeys=SKY.map(k=>({top:new THREE.Color(k[1]),bottom:new THREE.Color(k[2]),sun:new THREE.Color(k[3])}));this.phase={};this.lastSky=-1;this.qualityLevel='medium';
     if(globalThis.ResizeObserver){this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);}else addEventListener('resize',()=>this.resize());this.resize();
@@ -202,7 +206,8 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     if(name==='emergency'||name==='highFlow')this.cameraImpulse=name==='emergency'?.012:.006;
     if(name==='reward'||name==='unlock'||name==='circuitComplete'){this.heroState='celebrate';this.heroUntil=now+1.3;this.burst(5.25,5.65,0xffd978,15);}
   }
-  person(x,z,id,time,walking,angle=0,working=false,pupil=null) {
+  person(x,z,id,time,walking,angle=0,activity=null,pupil=null) {
+    const working=activity==='drill';
     const outfit=pupil??(id>=0?residentAt(id,this.boundGame?.seed):null);
     const style=outfit?.style??residents.length,rig=this.crowd[style],look=residents[style]??roadWorker;
     const size=pupil?.size??look.size;
@@ -213,7 +218,8 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.carRoot.updateMatrix();
     for(const joint in rig){
       const [px,py,pz]=joints[joint],left=joint.startsWith('left'),leg=joint.endsWith('Leg');
-      const rx=working&&joint.endsWith('Arm') ? -.82+Math.sin(time*14)*.07 : joint==='body'?0:leg?(left?swing:-swing):(left?-swing:swing)*.76-.12;
+      let rx=working&&joint.endsWith('Arm') ? -.82+Math.sin(time*14)*.07 : joint==='body'?0:leg?(left?swing:-swing):(left?-swing:swing)*.76-.12;
+      if(activity==='guide'&&joint==='rightArm')rx=-2.30+Math.sin(time*4)*.24;
       const head=joint==='head', scan=walking?Math.sin(phase*.5)*.09:Math.sin(time*1.4+id)*.48;
       const lean=joint==='body'?(working?.16:style===11?.12:walking?.05:0):0;
       const bend=leg&&walking?.60*Math.max(0,left?-Math.cos(phase):Math.cos(phase)):joint==='leftArm'?(working?-.58:-.25-(walking?.22*Math.max(0,-swing):0)):0;
@@ -252,22 +258,19 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       if(step){m.pitch+=(THREE.MathUtils.clamp(acc*.015,-.07,.07)-m.pitch)*Math.min(1,step*7);m.roll+=(THREE.MathUtils.clamp(-turn/step*v.speed*.018,-.08,.08)-m.roll)*Math.min(1,step*6);m.wheel+=v.speed*step/.31;}
       if((m.speed<.2&&v.speed>=.2)||(m.speed>1&&v.speed<.2))this.burst(v.x-v.dx*v.length*.46,v.z-v.dz*v.length*.46,0xe4d5bd,3);m.speed=v.speed;m.yaw=yaw;
       this.carRoot.position.set(v.x,.10+Math.sin(game.time*12+v.id)*Math.min(.025,v.speed*.004),v.z);this.carRoot.rotation.set(v.crashLeft>0?.065:0,yaw,v.crashLeft>0?(v.id%2?-.08:.08):0);this.carRoot.scale.set(1,1,1);this.carRoot.updateMatrix();const base=this.carRoot.matrix;
-      for(const p of (v.order?this.dutyModels:this.models)[v.kind]){const glow=p.role!=='body';let color=p.color;if(p.role==='headlight')color=night>.2?0xffe8ac:0xe5d5b0;if(p.role==='brake')color=acc<-.3||v.speed<.1?0xff7960:0x9e544f;if(p.role==='indicator')color=(v.turn||v.broken>0||v.crashLeft>0||v.runnerAt!==null)&&Math.sin(game.time*10)>0?0xffc568:0x987861;if(p.role==='siren')color=Math.sin(game.time*12+(p.x<0?0:Math.PI))>0?p.color:0x647888;this.instance(glow?this.lights:p.shape==='cab'?this.cabs:p.shape==='chassis'?this.chassis:this.cars,p.x,p.y+p.z*m.pitch+p.x*m.roll,p.z,p.sx,p.sy,p.sz,color,m.pitch,p.yaw??0,m.roll,base);}
+      for(const p of (v.order?this.dutyModels:this.models)[v.kind]){const glow=p.role!=='body';let color=p.container&&v.order?.sailing?SAILINGS[v.order.sailing].color:p.color;if(p.role==='headlight')color=night>.2?0xffe8ac:0xe5d5b0;if(p.role==='brake')color=acc<-.3||v.speed<.1?0xff7960:0x9e544f;if(p.role==='indicator')color=(v.turn||v.broken>0||v.crashLeft>0||v.runnerAt!==null)&&Math.sin(game.time*10)>0?0xffc568:0x987861;if(p.role==='siren')color=Math.sin(game.time*12+(p.x<0?0:Math.PI))>0?p.color:0x647888;this.instance(glow?this.lights:p.shape==='cab'?this.cabs:p.shape==='chassis'?this.chassis:this.cars,p.x,p.y+p.z*m.pitch+p.x*m.roll,p.z,p.sx,p.sy,p.sz,color,m.pitch,p.yaw??0,m.roll,base);}
       for(const side of [-1,1])for(const end of [-1,1]){const x=side*v.width*.49,z=end*v.length*.30,steer=end>0?THREE.MathUtils.clamp(turn*10,-.25,.25):0;this.instance(this.wheels,x,.31,z,.62,.20,.62,0x39404c,m.wheel,steer,Math.PI/2,base);this.instance(this.hubs,x+side*.105,.31,z,.30,.034,.30,0xc9ccbd,m.wheel,steer,Math.PI/2,base);}
+      if(v.order?.sailing){
+        const bars=SAILINGS[v.order.sailing].mark.length;
+        for(let i=0;i<bars;i++)this.instance(this.cars,(i-(bars-1)/2)*.22,2.01,-.8,.095,.03,.45,P.ink,0,0,0,base);
+      }
       if(v===tail)for(const side of [-1,1])this.instance(this.lights,side*v.width*.36,.72,-v.length*.51,.30,.18,.11,0xffb36c,0,0,0,base);
       drawHazards(this,v,game.time,base);
       if(night>.05)this.instance(this.beams,0,.15,v.length*.5+1.8,v.width*2,5,1,undefined,-Math.PI/2,0,0,base);
     }
     const delivery=Math.min(1,Math.max(0,(game.time-this.lastDelivery)/3.4));
     if(this.map.id==='harbor'){
-      const swing=delivery<1?Math.sin(delivery*Math.PI)**2:0;
-      const lift=delivery<1?Math.sin(delivery*2*Math.PI)**2:0;
-      const x=20.7-swing*4.8,y=3.22+lift*1.52;
-      this.instance(this.cars,x,6.77,-18,.87,.44,.78,P.ink);
-      for(const side of [-1,1])this.instance(this.cars,x+side*.59,(6.56+y+1)/2,-18,.055,6.56-y-1,.055,P.ink);
-      this.instance(this.cars,x,y,-18,3.87,1.73,1.89,0x35978d);
-      for(let i=-3;i<=3;i++)this.instance(this.cars,x+i*.48,y,-17.04,.09,1.48,.09,0x58b2a3);
-      if(game.mode==='dockRun'&&game.stats.onSchedule>0)this.instance(this.cars,16,.99,-18,3.9,1.70,1.9,0x4caa9e);
+      drawPortCrane(this,game);
     }else if(this.map.id==='garden'){
       const ringing=delivery<1?Math.sin(delivery*22)*(1-delivery):0;
       const x=15+ringing*.11;
@@ -340,8 +343,8 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       else if(game.stats.pupils===3){const [x,z]=SCHOOL_PATH.at(-1);this.streetTarget.set(x,0,z);}
       else game.queuePoint(0,0,this.streetTarget);
     }
-    const target=this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
-    const street=this.photoSubject==='street', distance=street?8.5:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
-    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,this.photoSubject?(street?6.9:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,this.photoSubject==='officer'?1.78:street?1.28:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
+    const target=this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.photoSubject==='quay'?this.quayTarget:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
+    const street=this.photoSubject==='street', distance=street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
+    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,this.photoSubject?(street?6.9:this.photoSubject==='quay'?14:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,this.photoSubject==='officer'?1.78:street?1.28:this.photoSubject==='quay'?2.4:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
   }
 }

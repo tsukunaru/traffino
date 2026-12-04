@@ -1,5 +1,5 @@
 export const MUSIC_STATES=['Calm','Normal','Busy','RushHour','Danger','Night'];
-export const SOUND_NAMES=['go','stop','tap','warning','pause','confirm','reward','unlock','mission','crash','near','flow','horn','hornDouble','hornLow','hornToy','taxi','brake','start','tick','ambulance','firetruck','police','bird','shop'];
+export const SOUND_NAMES=['go','stop','tap','warning','pause','confirm','reward','unlock','mission','crash','near','flow','horn','hornDouble','hornLow','hornToy','taxi','brake','start','tick','ambulance','firetruck','police','bird','shop','whistle','bell','cargo'];
 const TAU=Math.PI*2, hz=m=>440*2**((m-69)/12);
 function note(data,rate,start,duration,midi,volume,timbre=0) {
   const offset=Math.floor(start*rate),n=Math.floor(duration*rate),f=hz(midi);
@@ -24,10 +24,10 @@ export function musicSamples(state,rate=22050) {
   for(let i=0;i<data.length;i++)data[i]=Math.tanh(data[i]*.85)*Math.min(1,i/(rate*.006),(data.length-1-i)/(rate*.006));return data;
 }
 export function soundSamples(name,variant=0,rate=22050) {
-  const long=['reward','unlock','mission'].includes(name),siren=['ambulance','firetruck','police'].includes(name),duration=siren?.75:long?.65:name==='crash'?.28:name==='bird'?.40:.19;
+  const long=['reward','unlock','mission','bell','cargo','whistle'].includes(name),siren=['ambulance','firetruck','police'].includes(name),duration=siren?.75:long?.65:name==='crash'?.28:name==='bird'?.40:.19;
   const data=new Float32Array(Math.ceil(duration*rate)),offset=variant-1;
   const notes={go:[72,79],stop:[64,60],tap:[67],warning:[62,61],pause:[67,64],confirm:[72,76],reward:[72,76,79,84],unlock:[67,72,76,79,84],mission:[72,79,84],near:[79,76],flow:[76,79,84],horn:[60],taxi:[72,74],brake:[58],start:[48,55],tick:[77],shop:[79,84],bird:[88,91]};
-  Object.assign(notes,{hornDouble:[60,60],hornLow:[55,52],hornToy:[67,72]});
+  Object.assign(notes,{hornDouble:[60,60],hornLow:[55,52],hornToy:[67,72],bell:[83,90,83],cargo:[55,62,67],whistle:[86,89]});
   if(siren){const base={ambulance:67,firetruck:62,police:69}[name];for(let n=0;n<4;n++)note(data,rate,n*.17,.23,base+(n%2?7:0)+offset*.1,.18);}
   else if(name==='crash'){
     let seed=19+variant,filtered=0;for(let i=0;i<data.length;i++){seed=(seed*1664525+1013904223)>>>0;filtered+=(((seed/4294967296)*2-1)-filtered)*.12;const t=i/rate;data[i]=(filtered*.56+Math.sin(TAU*(125*t-130*t*t))*.27)*Math.min(1,t*250)*Math.exp(-t*18);}

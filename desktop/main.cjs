@@ -1,10 +1,13 @@
-const { app, BrowserWindow, Menu, net, protocol, session } = require('electron');
+const { app, BrowserWindow, Menu, net, protocol, session, ipcMain } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+const {careerFile}=require('./profile.cjs');
 const origin = 'traffino://game/';
 protocol.registerSchemesAsPrivileged([{ scheme: 'traffino', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.setName('Traffino');
+const customProfile=app.commandLine.getSwitchValue('user-data-dir');
+if(path.isAbsolute(customProfile))app.setPath('userData',customProfile);
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => {
@@ -14,6 +17,14 @@ else {
   });
   app.whenReady().then(() => {
     const root = path.join(app.getAppPath(), 'dist');
+    const profiles=path.join(app.getPath('userData'),'career');
+    ipcMain.on('career-file',(event,action,backup,raw)=>{
+      let reply=false;
+      if(event.senderFrame===event.sender.mainFrame&&event.senderFrame?.url===origin){
+        try{reply=careerFile(profiles,action,backup,raw);}catch{}
+      }
+      event.returnValue=reply;
+    });
     protocol.handle('traffino', async request => {
       if (!request.url.startsWith(origin)) return new Response(null, { status: 404 });
       const asset = new URL(request.url).pathname.slice(1) || 'index.html';
@@ -27,7 +38,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false));
     Menu.setApplicationMenu(null);
     const win = new BrowserWindow({ width: 1366, height: 800, minWidth: 800, minHeight: 500,
-      backgroundColor: '#f4e9d3', title: 'Traffino', webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+      backgroundColor: '#f4e9d3', title: 'Traffino', webPreferences: { preload:path.join(__dirname,'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
     win.webContents.on('before-input-event', (e, input) => {

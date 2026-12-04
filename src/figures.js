@@ -24,6 +24,11 @@ export const residentLooks=Array.from({length:residents.length*outfits.length},(
     build:[.95,1.08,1,.91,1.04,1.10][(style+kit)%6],stride:[.9,1.08,.96,1.13,.84,1.02][(style+kit*5)%6]};
 });
 export function residentAt(id,seed=0){return residentLooks[((id*29+(seed>>>0)%residentLooks.length)%residentLooks.length+residentLooks.length)%residentLooks.length];}
+export const classmates=[
+  {style:3, kit:0, coat:0x507f97, size:.80, build:.97, stride:1.04},
+  {style:4, kit:4, coat:0xd19a4c, size:.75, build:1.02, stride:.96},
+  {style:10,kit:5, coat:0x729883, size:.83, build:.94, stride:1.07}
+];
 export const roadWorker={coat:0x344e60,skin:0xc28c68,hair:0x513c32,pants:0x314b59,size:1.05};
 const officer={coat:0x32675f,skin:0xdfa377,hair:0x504338,pants:0x334756,size:1.20};
 export const joints={body:[0,0,0],head:[0,1.36,0],leftLeg:[-.135,.68,0],rightLeg:[.135,.68,0],leftArm:[-.30,1.24,0],rightArm:[.30,1.24,0]};
@@ -69,7 +74,7 @@ export function figureParts(style,low=false) {
   const skirt=style===1||style===10, broad=hero||worker||style===2||style===8;
   const tailor=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r*(skirt&&y<.8?1.22:broad&&y>1.05?1.08:1),y-(skirt&&y<.8?.10:0))),low?10:20);
   shape(tailor,0,0,0,1,1,.74,coat);
-  ball(0,1.35,0,.22,.24,.20,skin);
+  ball(0,1.35,0,.22,.24,.20,style===3?0x527777:skin);
   // Face rings define a broad brow, high cheeks and a forward chin in profile.
   const outline=[[.008,-.32,.06],[.14,-.28,.055],[.211,-.205,.033],[.269,-.12,.019],[.303,-.035,.008],[.307,.077,0],[.295,.19,-.01],[.246,.268,-.018],[.13,.321,-.012],[.004,.335,0]];
   const contour=new THREE.CatmullRomCurve3(outline.map(p=>new THREE.Vector3(...p)),false,'centripetal');

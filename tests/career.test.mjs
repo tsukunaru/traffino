@@ -5,6 +5,28 @@ import { Simulation } from '../src/simulation.js';
 import { BALANCE, SERVICE, CONTRACTS } from '../src/config.js';
 import { playBot } from './bot.mjs';
 
+test('school patrol waits for the tail and credits the same pupils only at the door',()=>{
+  const bells=[],g=new Simulation({mode:'schoolRun',director:false,emit:name=>{if(name==='classArrived')bells.push(name);}});
+  const north=()=>g.command({type:'pedestrian',direction:0});
+  g.waitingPeople[3]=3;g.cross(3);
+  for(let i=0;i<600;i++)g.updatePeople(1/60);
+  assert.equal(g.stats.pedestrians,3);assert.equal(g.stats.pupils,0);
+  g.signal(0,true);north();assert.equal(g.waitingPeople[0],3);
+  const bus=g.spawn(2,'schoolbus',0);bus.committed=true;bus.s=bus.route.exitS+bus.length/2+.9;
+  g.command({type:'stopAll'});north();assert.equal(g.waitingPeople[0],3);
+  bus.s+=1;north();north();assert.equal(g.waitingPeople[0],0);
+  const pupils=g.people.filter(p=>p.active);assert.deepEqual(pupils.map(p=>p.appearance),[0,1,2]);
+  for(let i=0;i<600;i++)g.updatePeople(1/60);
+  assert.equal(g.stats.pupils,0);assert.equal(g.crossingOccupied(0),false);
+  assert.ok(pupils.every(p=>p.active&&p.schoolStep&&p.x>4.7));
+  g.waitingPeople[0]=1;north();
+  for(let i=0;i<1550;i++)g.updatePeople(1/60);
+  assert.equal(g.stats.pedestrians,7);assert.equal(g.stats.pupils,3);
+  assert.ok(pupils.every(p=>!p.active&&p.x===15&&p.z===-16.24));assert.equal(bells.length,1);
+  const progress=new Progress();progress.sync(g.stats,g.mode);
+  assert.equal(parseSave(progress.data).totals.pupils,3);
+});
+
 test('district timetables pay only signed contracts and keep the home district',()=>{
   const p=new Progress();
   p.data=parseSave({...freshSave(),version:5,contracts:undefined,coins:19});

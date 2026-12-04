@@ -1,4 +1,4 @@
-import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE } from './config.js';
+import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, SCHOOL_PATH } from './config.js';
 import { makeRoutes, conflictMatrix, sample, overlaps, rotate } from './routes.js';
 import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from './systems.js';
 
@@ -37,6 +37,7 @@ export class Simulation {
     this.stats={score:0,playTime:0,day:1,passed:0,cars:0,buses:0,emergencyPassed:0,emergencyFailed:0,pedestrians:0,collisions:0,jams:0,maxFlow:1,averageWait:0,totalWait:0,longestWait:0,longestQueue:0,rushHours:0,eventsCompleted:0,nights:0,cleanShifts:0};
     this.level=mode==='story'?STORY[shift]:mode==='highway'?(this.contract??ROAD_DUTY):this.contract; this.duration=this.level?.duration??(mode==='rush'?B.rushDuration:Infinity);
     if(this.level?.objectives?.some(o=>o.stat==='pedestrians'))this.waitingPeople[1]=3;
+    if(mode==='schoolRun'){this.waitingPeople[0]=3;this.stats.pupils=0;}
     // Rush Hour rewards clearing every approach between collisions.
     this.circuit = mode === 'rush' ? new Set() : null;
     this.stats.circuits = 0;
@@ -333,7 +334,7 @@ export class Simulation {
       }
       this.grid[gz*12+gx].push(v);
     }
-    for(const person of this.people)if(person.active)for(const v of this.vehicles)if(v.active&&!v.crashLeft&&v.speed>.4&&overlaps(v,person)) {
+    for(const person of this.people)if(person.active&&!person.schoolStep)for(const v of this.vehicles)if(v.active&&!v.crashLeft&&v.speed>.4&&overlaps(v,person)) {
       person.active=false;this.crash(v);if(!this.running)return;break;
     }
   }
@@ -352,13 +353,22 @@ export class Simulation {
   queuePoint(direction,index,out) {
     return rotate(-4.7-(index%2)*.52,-this.map.entry-.8-Math.floor(index/2)*.55,direction,out);
   }
+  isPupil(appearance) {return this.mode==='schoolRun' && appearance<3;}
+  get schoolCrossingBusy() {
+    // The school patrol waits for all stop, then checks the rear of traffic traversing this zebra.
+    return this.signals.some(Boolean)||this.vehicles.some(v=>v.active && v.committed && (
+      (v.direction===0 && v.s-v.length/2<=v.route.entry) ||
+      (v.route.exit===0 && v.s-v.length/2<=v.route.exitS+1.6)));
+  }
+  crossingOccupied(direction){return this.people.some(p=>p.active&&!p.schoolStep&&p.direction===direction);}
   cross(direction) {
-    if(this.people.some(p=>p.active&&p.direction===direction))return;
+    if(this.crossingOccupied(direction))return;
+    if(direction===0 && this.isPupil(this.pedestrianHead[0]) && this.schoolCrossingBusy)return;
     const count=Math.min(this.waitingPeople[direction],8);let started=0;
     for(let i=0;i<count;i++) {
       const p=this.people.find(p=>!p.active);if(!p)break;
       this.queuePoint(direction,i,p);
-      Object.assign(p,{active:true,direction,appearance:direction*8+this.pedestrianHead[direction]+i,fromX:p.x,fromZ:p.z,t:-i*.12,speed:.16+this.rng()*.02});started++;
+      Object.assign(p,{active:true,direction,appearance:direction*8+this.pedestrianHead[direction]+i,schoolStep:0,fromX:p.x,fromZ:p.z,t:-i*.12,speed:.16+this.rng()*.02});started++;
     }
     this.waitingPeople[direction]-=started;this.pedestrianHead[direction]+=started;
     if(started)this.emit('pedestriansStarted',{direction,count:started});
@@ -366,11 +376,28 @@ export class Simulation {
 
   updatePeople(dt) {
     for(const p of this.people)if(p.active) {
+      if(p.schoolStep){
+        const [x,z]=SCHOOL_PATH[p.schoolStep],dx=x-p.x,dz=z-p.z,length=Math.hypot(dx,dz);
+        const advance=dt*1.65;
+        if(length<=advance){
+          p.x=x;p.z=z;
+          if(++p.schoolStep===SCHOOL_PATH.length){
+            p.active=false;this.stats.pupils++;
+            if(this.stats.pupils===3)this.emit('classArrived',p);
+          }
+        }else{
+          p.dx=dx/length;p.dz=dz/length;p.x+=p.dx*advance;p.z+=p.dz*advance;
+        }
+        continue;
+      }
       p.t+=dt*p.speed;
       const t=clamp(p.t,0,1),join=Math.min(1,t*4);
       rotate(-4.7+9.4*t,-this.map.entry-.8,p.direction,p);
       p.x=(p.fromX??p.x)*(1-join)+p.x*join;p.z=(p.fromZ??p.z)*(1-join)+p.z*join;
-      if(p.t>=1){p.active=false;this.stats.pedestrians++;this.stats.score+=Math.round(B.score.pedestrian*this.flow);this.emit('pedestrianPassed',p);}
+      if(p.t>=1){
+        if(this.isPupil(p.appearance)){p.schoolStep=1;p.dx=1;p.dz=0;}else p.active=false;
+        this.stats.pedestrians++;this.stats.score+=Math.round(B.score.pedestrian*this.flow);this.emit('pedestrianPassed',p);
+      }
     }
   }
 

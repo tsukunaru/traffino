@@ -108,6 +108,7 @@ class App {
     this.audio.event(name,data);this.view?.event(name,data);
     if(name==='vehicleSpawned'){const fresh=!this.progress.data.collection[data.kind];this.progress.seen(data);if(fresh&&this.screen==='gameplay'){this.audio.event('unlock');this.ui.toastText(this.ui.t('newVehicle')+': '+this.ui.t(data.kind));}}
     if(name==='orderDelivered')this.audio.event(this.game.mode==='schoolRun'?'bell':'cargo',data);
+    if(name==='classArrived'){this.audio.event('bell',data);this.ui.toast('classArrived');}
     if(name==='vehiclePassed')this.progress.passed(data);
     if(name==='dutyClosed') {
       this.progress.sync(this.game.stats,this.game.mode,false);
@@ -225,7 +226,8 @@ class App {
   }
   photoSetting(key,value) {if(key==='subject'){
       this.view.photoSubject=[null,'officer','street','incident'][value];this.view.zoom=value===1?9:value===2?6:value===3?4:1;
-      this.view.baseAngle=value===1?this.view.heroAngle-.15:value===2?.62:value===3?this.view.incidentAngle:0;this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
+      const streetAngle=this.game.mode==='schoolRun'?-.72:.62;
+      this.view.baseAngle=value===1?this.view.heroAngle-.15:value===2?streetAngle:value===3?this.view.incidentAngle:0;this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
     }else if(key==='filter'){this.photoFilter=value;this.view.host.style.filter=['','sepia(.15) saturate(1.12)','hue-rotate(12deg) saturate(.85)'][value]??'';}else if(key==='angle')this.view.baseAngle=value;else this.view.zoom=value;this.view.resize();}
   key(e) {
     if((e.ctrlKey&&!(this.screen==='gameplay'&&this.progress.data.settings.pedKey==='Control'))||e.metaKey||e.altKey||e.repeat||(e.code!=='Escape'&&e.target.closest('input,select,textarea')))return;

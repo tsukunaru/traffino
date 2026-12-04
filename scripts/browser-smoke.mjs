@@ -117,6 +117,12 @@ try {
     await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');await click('[data-action="contract"][data-value="schoolRun"]');
     await wait('!document.querySelector("#road-0 .order-tag").hidden');
     check('packaged school run starts with its timetable and marked bus',await evaluate('document.querySelector("#event-banner").textContent.includes("Север") && document.querySelector("#hud-objectives").textContent.includes("Рейсы в срок")'));
+    await click('#ped-0');
+    await wait('document.querySelector("#mentor strong").textContent.includes("переходят")');
+    await wait('document.querySelector("#mentor strong").textContent.includes("на тротуаре")');
+    await click('#road-0');
+    await wait('document.querySelector("#hud-objectives").textContent.includes("Ученики в школе: 3/3")');
+    check('the class reaches the school while traffic resumes',await evaluate('document.querySelector("#road-0").getAttribute("aria-pressed")==="true" && document.querySelector("#mentor").hidden'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {
@@ -182,8 +188,34 @@ try {
     await viewport(390,844);await click('.contract-card summary');
     check('printed clock and six harbor trips fit on a phone',await evaluate('document.querySelector(".panel").scrollWidth<=document.querySelector(".panel").clientWidth+1 && document.querySelectorAll(".contract-card:nth-child(2) tbody tr").length===6 && document.querySelector("tbody").textContent.includes("1:27")'));
     await click('.contract-card summary');await viewport(1280,720);
-    await startJob('schoolRun');await evaluate('solveDuty(__traffino.game)');
-    check('school crossing and signed runs pay the printed fee',await evaluate('__traffino.game.stats.pedestrians>=3 && __traffino.game.stats.onSchedule>=2 && __traffino.reward.bonus===12 && __traffino.progress.data.contracts.schoolRun===1'));
+    await startJob('schoolRun');
+    await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="true"');await click('#ped-0');
+    await wait('__traffino.input.queue.length===0');
+    check('school patrol holds the class at a live approach',await evaluate('__traffino.game.pedestrianHead[0]===0&&document.querySelector("#mentor strong").textContent.includes("зебры")'));
+    await click('[data-action="stopAll"]');await wait('document.querySelector("#mentor strong").textContent.includes("свободна")');
+    await click('#ped-0');await wait('__traffino.game.people.some(p=>p.active&&p.direction===0&&p.x>-.4)');
+    const photographClass=async name=>{
+      await click('[data-action="pause"]');await click('[data-action="photo"]');
+      await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='2';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await wait('Math.abs(__traffino.view.currentZoom-6)<.02&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+      check('camera follows a pupil at '+name,await evaluate('document.querySelector(\'[data-photo="subject"] option:checked\').textContent==="Школьный маршрут"&&__traffino.game.people.some(p=>p.active&&p.x===__traffino.view.streetTarget.x&&p.z===__traffino.view.streetTarget.z)'));
+      const visiblePupil=await evaluate(`(()=>{
+        const v=__traffino.view,target=v.streetTarget.clone();target.y=1.55;
+        const ndc=target.clone().project(v.camera);v.roadRay.setFromCamera(ndc,v.camera);
+        const hit=v.roadRay.intersectObject(v.city,true)[0];
+        return !hit||hit.distance>=v.roadRay.ray.origin.distanceTo(target)-.12;
+      })()`);
+      await click('[data-action="hidePhoto"]');await shot(name,'webp');
+      check('buildings leave a clear view of the pupil at '+name,visiblePupil);
+      await click('.photo-reveal');
+      await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
+    };
+    await photographClass('school-crossing');
+    await wait('document.querySelector("#mentor strong").textContent.includes("на тротуаре")');
+    await click('#road-0');await wait('__traffino.view.schoolDoorAngle>.9');
+    await photographClass('school-door');
+    await evaluate('solveDuty(__traffino.game)');
+    check('school crossing and signed runs pay the printed fee',await evaluate('__traffino.game.stats.pupils===3 && __traffino.game.stats.onSchedule>=2 && __traffino.reward.bonus===12 && __traffino.progress.data.contracts.schoolRun===1'));
     // Exercise the port unlock threshold with the selected home district still set to the garden.
     await evaluate('__traffino.progress.data.reputation=419;__traffino.progress.save()');
     await click('[data-action="menu"]');await jobs();

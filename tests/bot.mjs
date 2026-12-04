@@ -13,7 +13,8 @@ export function playBot(game) {
       const crossing=game.vehicles.filter(v=>v.active&&v.committed&&v.s<v.route.exitS+v.length/2+1);
       const candidates=game.vehicles.filter(v=>v.active&&!v.committed);
       if(game.time>=pedUntil) {
-        if(game.level?.objectives?.some(o=>o.stat==='pedestrians')&&Math.max(...game.waitingPeople)>=3&&game.queues.every(q=>q.count<2)&&game.stats.pedestrians<3)pedRequested=true;
+        const school=game.mode==='schoolRun'&&game.pedestrianHead[0]<3;
+        if((school||game.level?.objectives?.some(o=>o.stat==='pedestrians')&&game.stats.pedestrians<3)&&Math.max(...game.waitingPeople)>=3&&game.queues.every(q=>q.count<2))pedRequested=true;
         if(pedRequested) {
           if(!game.vehicles.some(v=>v.active&&v.committed)){for(let d=0;d<4;d++)game.command({type:'pedestrian',direction:d});pedUntil=game.time+8;pedRequested=false;}
         } else {

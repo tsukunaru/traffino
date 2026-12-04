@@ -44,11 +44,13 @@ export const STORY = [
   { duration: 100, density: .53, goal: 18, objectives: [{stat:'eventsCompleted',target:1}], turns: true, tier: 3, pedestrians: true, events: true, medals: [850, 1350], wait: [26, 17], flow: [1.8, 2.5] },
   { seed: 1003, duration: 120, density: .55, goal: 24, objectives: [{stat:'emergencyPassed',target:1},{stat:'pedestrians',target:3},{stat:'eventsCompleted',target:1}], turns: true, tier: 3, pedestrians: true, events: true, medals: [1200, 1900], wait: [26, 17], flow: [2, 2.7] },
 ];
+// From the north zebra along the pavement to the school steps in the garden district.
+export const SCHOOL_PATH = [[4.7,-6.8],[5.65,-4.85],[13.45,-4.85],[13.45,-13.6],[15,-14.95],[15,-16.24]];
 // District timetables use elapsed shift seconds. Freight for each sailing shares its closing time.
 export const CONTRACTS = {
   schoolRun: {
     district:'garden', seed:107, vehicle:'schoolbus', duration:90, goal:16, fee:8, density:.34, tier:0, turns:true, pedestrians:true,
-    objectives:[{stat:'onSchedule',target:2},{stat:'pedestrians',target:3}],
+    objectives:[{stat:'onSchedule',target:2},{stat:'pupils',target:3}],
     runs:[{at:3,due:25,direction:0,turn:0},{at:29,due:51,direction:2,turn:0},{at:55,due:77,direction:0,turn:0}]
   },
   dockRun: {

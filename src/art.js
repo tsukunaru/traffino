@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VEHICLES, SERVICE } from './config.js';
+import { VEHICLES, SERVICE, SCHOOL_PATH } from './config.js';
 
 export const PALETTE={cream:0xffe7b0,stone:0xe8cfa4,road:0x656974,ink:0x333c50,glass:0x476674,coral:0xde7058,mint:0x72b8ac,yellow:0xebbc55,lime:0xb8bd67,plum:0x785463,white:0xfff3d2};
 // Eight keyframes, with the final midnight repeating the first for a seamless day.
@@ -175,6 +175,23 @@ function clockHall(v, g, x, z) {
 
 function schoolhouse(v,g){
   const p=PALETTE,x=15,z=-19.8;
+  for(let i=1;i<SCHOOL_PATH.length;i++){
+    const [ax,az]=SCHOOL_PATH[i-1],[bx,bz]=SCHOOL_PATH[i],dx=bx-ax,dz=bz-az;
+    const length=Math.hypot(dx,dz),slabs=Math.ceil(length/.9);
+    for(let n=0;n<slabs;n++){
+      const t=(n+.5)/slabs;
+      v.box(g,ax+dx*t,.326,az+dz*t,1.05,.035,length/slabs-.03,n%2?0xe4c49c:0xedcfaa).rotation.y=Math.atan2(dx,dz);
+    }
+  }
+  for(const side of [-1,1]){
+    const bx=side*4.18,bz=-7.65;
+    v.mesh(g,'cylinder',bx,.44,bz,.47,.30,.47,p.ink);
+    v.mesh(g,'cylinder',bx,1.43,bz,.15,2.02,.15,p.cream);
+    for(let i=0;i<3;i++)v.mesh(g,'cylinder',bx,.80+i*.56,bz,.16,.29,.16,p.ink);
+    v.mesh(g,'cylinder',bx,2.42,bz,.43,.12,.43,p.ink);
+    v.mesh(g,'sphere',bx,2.62,bz,.49,.42,.49,p.yellow).material=v.crossingLampMaterial;
+    v.mesh(g,'cylinder',bx,2.84,bz,.32,.08,.32,p.ink);
+  }
   building(v,g,x,z,8.6,5.2,6.5,0xc7755d);
   const box=(dx,y,dz,w,h,d,color)=>v.box(g,x+dx,y,z+dz,w,h,d,color);
   // Two pitched ceramic roof planes, ridge caps and a projecting stone portico.
@@ -184,10 +201,8 @@ function schoolhouse(v,g){
     box(side*1.36,1.71,4.13,.29,2.95,.31,p.cream);
     box(side*1.36,.43,4.13,.48,.50,.51,p.stone);
     box(side*1.36,3.1,4.13,.5,.24,.54,p.cream);
-    box(side*.44,1.36,3.42,.83,2.10,.15,0x345b5c);
-    box(side*.44,1.67,3.51,.61,.85,.055,p.glass);
-    box(side*.104,1.25,3.56,.052,.28,.05,brassColor);
   }
+  box(0,1.36,3.42,1.71,2.10,.11,0x263e40);
   box(0,6.89,0,9.45,.24,.28,p.cream);
   for(let i=0;i<3;i++)box(0,.15+i*.12,4.82-i*.29,3.53-i*.14,.16,.83,p.stone);
   box(0,3.25,3.79,3.62,.28,1.33,p.cream);

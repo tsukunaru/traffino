@@ -16,7 +16,7 @@ export class UI {
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
     else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card"><span class="eyebrow">${t('pause')}</span><h1>${t('paused')}</h1><p>${t('pauseHint')}</p>${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
-    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer',...(a.game.highway?[]:['street']),...(a.view.incidentPoint?['incident']:[])].map(k=>`<option value="${['district','officer','street','incident'].indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
+    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer',...(a.game.highway?[]:['street']),...(a.view.incidentPoint?['incident']:[])].map(k=>`<option value="${['district','officer','street','incident'].indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
     else if(a.screen==='dispatch')this.root.innerHTML=this.dispatch();
@@ -150,10 +150,21 @@ export class UI {
       const label=[t(DIRS[d]),el.state.textContent,!el.order.hidden&&t('scheduledVehicle'),t('queue')+' '+q.count,lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
       const action=t(pending?'cancelGreen':g.signals[d]?'closeLane':'openLane');
       el.button.setAttribute('aria-label',label+' · '+action);el.button.title=label+' · '+action;
-      const crossing=v.crossingPoint(d),active=g.people.some(p=>p.active&&p.direction===d);el.ped.hidden=!g.waitingPeople[d]&&!active;el.ped.style.left=crossing.x+'px';el.ped.style.top=crossing.y+'px';el.ped.querySelector('span').textContent=active?'•••':g.waitingPeople[d];el.ped.disabled=active;el.ped.title=this.app.progress.data.settings.pedKey+' + '+['W','D','S','A'][d];el.ped.setAttribute('aria-keyshortcuts',el.ped.title.replaceAll(' ',''));el.ped.classList.toggle('walking',active);el.ped.setAttribute('aria-label',t('pedButton')+' · '+t(DIRS[d])+' · '+g.waitingPeople[d]);
+      const crossing=v.crossingPoint(d),active=g.crossingOccupied(d);el.ped.hidden=!g.waitingPeople[d]&&!active;el.ped.style.left=crossing.x+'px';el.ped.style.top=crossing.y+'px';el.ped.querySelector('span').textContent=active?'•••':g.waitingPeople[d];el.ped.disabled=active;el.ped.title=this.app.progress.data.settings.pedKey+' + '+['W','D','S','A'][d];el.ped.setAttribute('aria-keyshortcuts',el.ped.title.replaceAll(' ',''));el.ped.classList.toggle('walking',active);el.ped.setAttribute('aria-label',t('pedButton')+' · '+t(DIRS[d])+' · '+g.waitingPeople[d]);
     }
     const teaching=g.mode==='story'&&(g.tutorial<4||g.elapsed<9);
-    r.mentor.hidden=!teaching;
+    const school=g.mode==='schoolRun' && g.stats.pupils<3;
+    r.mentor.hidden=!teaching&&!school;
+    if(school){
+      const cue=g.people.some(p=>p.active&&!p.schoolStep&&g.isPupil(p.appearance))?'schoolWalk'
+        :g.pedestrianHead[0]<3?(g.schoolCrossingBusy?'schoolWait':'schoolReady'):'schoolPath';
+      const line=r.mentor.querySelector('strong');
+      if(line.textContent!==t(cue)){
+        line.textContent=t(cue);
+        const shortcut=this.app.padButtons?'LB + ↑':this.app.progress.data.settings.pedKey+' + W';
+        r.mentor.querySelector('p').textContent=t(cue+'Hint').replace('{key}',shortcut);
+      }
+    }
     if (teaching) {
       const step=Math.min(3,g.tutorial), paid=step===1 && g.stats.passed>0;
       const title=g.shift>0?t('shift'+g.shift):t(paid?'instructionPaid':'instruction'+step);

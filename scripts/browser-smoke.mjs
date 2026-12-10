@@ -130,6 +130,14 @@ try {
     check('west freight shows its ship on the approach',await evaluate('document.querySelector("#road-3 .order-tag").textContent==="I" && document.querySelector("#road-3").getAttribute("aria-label").includes("Чайка")'));
     await click('#road-3');await wait('document.querySelector("#hud-objectives").textContent.includes("Чайка: 1/2")');
     check('the packaged quay books a real truck to the correct vessel',await evaluate('document.querySelector("#hud-objectives").textContent.includes("Волна: 0/2")'));
+    const portWallet=await evaluate('JSON.parse(window.traffinoProfile.read(false)).coins');
+    await click('[data-action="stopAll"]');await wait('document.querySelector(".incident-report")');
+    check('a real port queue reaches the incident camera',await evaluate('document.querySelector(".incident-report p")?.textContent.includes("В очереди")'));
+    await click('[data-action="report"]');
+    check('the jam report names the queue and keeps the unsigned shift out of the wallet',await evaluate(`document.querySelector(".review-fact").textContent.includes("В очереди")&&document.querySelector(".review-speech p").textContent.includes("выезд")&&JSON.parse(window.traffinoProfile.read(false)).coins===${portWallet}`));
+    await click('[data-action="retry"]');await wait('document.querySelector("#hud-objectives")?.textContent.includes("Чайка: 0/2")');
+    await wait('document.querySelector("#road-3 .order-tag")?.hidden===false');
+    check('the Windows retry starts with the original west freight',await evaluate('document.querySelector("#event-banner").textContent.includes("Запад")&&document.querySelector("#road-3 .order-tag").textContent==="I"'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {

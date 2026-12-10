@@ -7,7 +7,7 @@ import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity, d
 import { figureParts, joints, residents, residentAt, classmates, belongings, outerwear, roadWorker, paintUniform } from './figures.js';
 
 import { insideWorkZone } from './highway.js';
-import { drawRoadSite, drawHazards } from './incidents.js';
+import { drawRoadSite, drawHazards, drawImpactRoutes } from './incidents.js';
 
 export class CityView {
   constructor(host,map,career={learned:[],certified:[]}) {
@@ -67,7 +67,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.cars=this.instances(fleet*55,'box');this.cabs=this.instances(fleet,'cab');
     // Cones and the recovery truck share the wheel batch; the school bell uses one hub.
     this.wheels=this.instances(fleet*4+21,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
-    this.lights=this.instances(fleet*10+16,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
+    this.lights=this.instances(fleet*10+40,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
     this.figureStyles=[...residents.keys(),'worker'];
     this.residentModels=this.figureStyles.map(style=>figureParts(style));
     this.crowd=this.residentModels.map(parts=>Object.fromEntries(Object.entries(parts).map(([joint,geometry])=>{
@@ -291,6 +291,12 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       }
     }
     drawRoadSite(this,game);
+    const reviewing=this.photoSubject==='incident'&&game.impact;
+    if(reviewing){
+      drawImpactRoutes(this,reviewing);
+      const person=reviewing.pedestrian;
+      if(person)this.person(person.x,person.z,person.appearance,game.time,false,(1-person.direction)*Math.PI/2,false,game.isPupil(person.appearance)?classmates[person.appearance]:null);
+    }
     const hazard=game.vehicles.find(v=>v.active&&(v.crashLeft>0||v.broken>0||v.runnerAt!==null));
     const site=game.event?.kind==='works'&&game.event.phase!=='scheduled'?game.event:null;
     this.incidentPoint=(game.reason==='jam'?game.lanes[game.jamDirection]?.find(v=>v.active&&!v.committed):null)??(!game.running&&['collision','pedestrian'].includes(game.reason)?this.impact:null)??hazard??(site?rotate(site.phase==='active'?this.map.lane:this.map.width/2+1.35,-this.map.entry-6,site.direction,this.sitePoint??={}):game.highway?.vehicles.find(v=>v.active));
@@ -311,7 +317,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     }
     for(const p of this.effects)if(p.life>0){p.life=Math.max(0,p.life-step);p.x+=p.vx*step;p.z+=p.vz*step;p.y+=p.vy*step;p.vy-=3.8*step;const size=p.size*Math.min(1,p.life*5);this.instance(this.particles,p.x,Math.max(.25,p.y),p.z,size,size,size,p.color);}
     for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.beams,this.lightPools,this.fumes,this.particles]){if(!mesh.count)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.flex)mesh.geometry.attributes.flex.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
-    if(this.debugMarkers)this.debugMarkers.visible=this.debugRoutes;for(const line of this.routeLines)line.visible=this.debugRoutes;if(this.showRoutes&&!this.debugRoutes)for(const lane of game.lanes){const lead=lane.find(v=>v.active&&!v.committed);if(lead)this.routeLines[lead.route.id].visible=true;}
+    if(this.debugMarkers)this.debugMarkers.visible=this.debugRoutes;for(const line of this.routeLines)line.visible=this.debugRoutes;if(this.showRoutes&&!this.debugRoutes&&!reviewing)for(const lane of game.lanes){const lead=lane.find(v=>v.active&&!v.committed);if(lead)this.routeLines[lead.route.id].visible=true;}
     for(let d=0;d<4;d++){const color=game.signals[d]?0x9cdda2:0xe58972;this.signs[d].material=this.material(color);this.roadGlows[d].material=this.material(color);}
     if(this.lastUniform!==settings.selectedCosmetic){this.lastUniform=settings.selectedCosmetic;paintUniform(this.officerParts,COSMETICS.find(c=>c.id===this.lastUniform)?.color??0x32675f);}
     if(game.time>this.heroUntil)this.heroState='idle';const state=this.heroState;this.heroAngle+=(THREE.MathUtils.euclideanModulo(this.heroFacing-this.heroAngle+Math.PI,Math.PI*2)-Math.PI)*Math.min(1,dt*7);this.character.rotation.y=this.heroAngle;

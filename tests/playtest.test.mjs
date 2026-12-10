@@ -64,6 +64,17 @@ test('tight schedules are optional, shorten actual deadlines and pay the extra q
     assert.equal(p.finish(g).coins,paid.coins);assert.equal(p.data.coins,paid.coins);
   }
 });
+test('a crossing incident keeps the actual pedestrian and does not blame a driver who only received a warning',()=>{
+  const g=new Simulation({director:false}),car=g.spawn(1,'reckless',0);
+  g.waitingPeople[3]=1;g.cross(3);g.updatePeople(.2);
+  const person=g.people.find(p=>p.active);
+  Object.assign(car,{x:person.x,z:person.z,runnerAt:g.time+3,speed:1});
+  g.collisions();
+  assert.equal(g.reason,'pedestrian');assert.equal(g.impact.pedestrian,person);
+  assert.equal(g.impact.pedestrian.direction,3);assert.deepEqual(g.impact.vehicles,[car]);
+  assert.equal(g.impact.runner,undefined);
+  const atImpact=g.time;g.tick();assert.equal(g.time,atImpact);
+});
 test('repeating siren uses the same most urgent approach as the HUD',()=>{
   const g=new Simulation({director:false}),urgent=g.spawn(3,'ambulance',0),other=g.spawn(1,'police',0);
   urgent.emergencyLeft=3;other.emergencyLeft=12;assert.equal(g.urgentVehicle,urgent);

@@ -69,6 +69,7 @@ try {
     await shot('steam-game');
     await click('[data-action="pause"]'); await click('[data-action="finish"]'); await click('[data-action="confirmFinish"]');
     await wait('document.querySelector(".results")'); check('ad-free results', await evaluate('!document.querySelector("[data-action=rewarded]")'));
+    check('packaged withdrawal explains the frozen shift clock and offers a retry',await evaluate('document.querySelector(".review-fact b").textContent==="1:00"&&document.querySelector(".shift-review").textContent.includes("Миро")&&document.querySelector("[data-action=retry]").textContent.includes("Повторить")'));
     await cdp('Page.reload'); await wait('document.querySelector(".hero")');
     check('abandoning a shift preserves its records but pays zero', await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false));return s.runs===1&&s.totals.passed>=1&&s.coins===0&&s.career.served===0})()`));
     // Play a full first shift against the release HUD. Input follows its clock just like a player.
@@ -180,6 +181,50 @@ try {
     await writeFile('artifacts/street-cast.webp',Buffer.from(sheet.split(',')[1],'base64'));
     check('all resident lineups rendered without WebGL errors',errors.length===0);
     console.log('Cast PASS');
+  }else if(process.argv.includes('--review')){
+    await wait('window.__traffino');await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
+    await evaluate(`(()=>{
+      const a=__traffino,s=a.progress.data;s.reputation=420;s.story.fill(1);s.contracts.dockRun=154;
+      a.show('story');a.action('contract','dockRun');solveDuty(a.game);
+    })()`);
+    await wait('document.querySelector(".review-quotas")');
+    check('full traffic quota and surplus cargo cannot conceal the short sailing',await evaluate(`(()=>{
+      const a=__traffino,rows=document.querySelectorAll(".review-quotas li");
+      return a.game.reason==="goal"&&a.reward.coins===0&&rows.length===3&&
+        rows[0].matches(".met")&&rows[1].textContent.includes("3 / 2")&&rows[2].matches(".short")&&
+        rows[2].textContent.includes("1 / 2")&&document.querySelector(".review-speech p").textContent.includes("0:25");
+    })()`));
+    await shot('shift-review','webp');
+    for(const [w,h] of [[320,568],[568,320]]){
+      await viewport(w,h);
+      check('review fits '+w+'x'+h,await evaluate(`(()=>{const p=document.querySelector('.results'),b=p.querySelector('[data-action=retry]');b.focus();const r=b.getBoundingClientRect();return p.scrollWidth<=p.clientWidth+1&&r.top>=0&&r.bottom<=innerHeight;})()`));
+    }
+    await viewport(1280,720);await click('[data-action="retry"]');
+    await wait('__traffino.screen==="gameplay"&&__traffino.game.running');
+    check('retry opens the same manifest with a fresh clock and no recorded deliveries',await evaluate('__traffino.game.seed===182&&__traffino.game.elapsed<2&&__traffino.game.stats.onSchedule===0'));
+    await evaluate(`(()=>{const a=__traffino;a.game.end('quit');a.action('menu');a.action('dispatch');a.action('takeDispatch','crash');window.bridgeSeed=a.game.seed;window.worksite=[a.game.highway.blocked,a.game.highway.duration].join();a.game.end('quit');})()`);
+    await click('[data-action="retry"]');
+    await wait('__traffino.screen==="gameplay"&&__traffino.game.running');
+    check('retry reproduces the blocked bridge lane and clearance time',await evaluate('__traffino.game.seed===bridgeSeed&&[__traffino.game.highway.blocked,__traffino.game.highway.duration].join()===worksite'));
+    await evaluate(`(()=>{
+      const a=__traffino;a.game.end('quit');a.action('menu');a.action('play','hardcore');
+      const g=a.game;g.director=false;const runner=g.spawn(0,'reckless',0);
+      for(let i=0;i<1200&&g.running&&runner.runnerAt===null;i++)g.tick();
+      g.spawn(1,'car',0);for(let i=0;i<204;i++)g.tick();g.command({type:'toggle',direction:1});
+      for(let i=0;i<300&&g.running;i++)g.tick();
+    })()`);
+    await wait('document.activeElement.dataset.action==="report"');
+    await wait('Math.abs(__traffino.view.currentZoom-4)<.02');
+    check('fatal scene identifies both actual approach routes and suppresses unrelated hints',await evaluate('__traffino.game.impact.runner?.kind==="reckless"&&document.querySelectorAll(".impact-legend li").length===2&&!__traffino.view.routeLines.some(line=>line.visible)'));
+    await shot('junction-review','webp');
+    await click('[data-action="report"]');
+    check('Miro identifies the entry on red',await evaluate('document.querySelector(".review-speech").textContent.includes("«Север»")&&document.querySelector(".review-speech").textContent.includes("Всем СТОП")'));
+    const incidentSeed=await evaluate('__traffino.game.seed');
+    await click('[data-action="progress"]');await click('[data-action="map"][data-value="harbor"]');
+    await click('[data-action="back"]');await click('[data-action="retry"]');
+    await wait('__traffino.screen==="gameplay"&&__traffino.game.running');
+    check('replaying the incident preserves its district after a visit to Career',await evaluate(`__traffino.game.seed===${incidentSeed}&&__traffino.game.map.id==="garden"&&__traffino.progress.data.map==="harbor"`));
+    check('review clean console',!errors.length);console.log('Shift review PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--contracts')){
     await wait('window.__traffino');
     await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);

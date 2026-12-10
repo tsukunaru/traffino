@@ -236,5 +236,39 @@ Object.assign(strings.en,{
   onSchedule:'On-time runs',contractFee:'Contract premium',signedJobs:'Completed',takeJob:'Take contract',jobDeadline:'time left',jobArrival:'arrives in',scheduleClosed:'All scheduled runs have ended',scheduledVehicle:'Contract vehicle',
   timetable:'Schedule on the shift clock',fromRoad:'Approach',arrivesAt:'Arrival',dueAt:'Deadline'
 });
+Object.assign(strings.ru,{
+  goal:'Норма смены не выполнена',miroReview:'Разбор смены с Миро',shiftFigures:'Статистика смены',retryShift:'Повторить эту смену',crosswalkAt:'Переход',reviewTimeLeft:'До конца дежурства',reviewMissedRun:'По расписанию рейс со стороны «{road}» должен был успеть к {clock} на часах смены.',redEntry:'Водитель со стороны «{road}» въехал на красный.',
+  coach_passed:'Попробуем пропускать машины небольшими группами. Пока одна группа уезжает, выбери следующий въезд.',
+  coach_cargo:'Сверяй метку грузовика с судном. Если перед ним очередь, дай ей зелёный заранее.',
+  coach_pupils:'Трое ребят ждут на севере. Дай общий стоп, дождись моей отмашки и открой переход. В ведомость они попадут у дверей школы.',
+  coach_onSchedule:'Ищи метку рейса у въезда. Водителю нужно успеть проехать весь перекрёсток до срока.',
+  coach_convoy:'Пока на мосту одна полоса, пропусти по две машины с каждой стороны. Запроси встречный поток, когда вторая машина въедет на мост.',
+  coach_buses:'Заметь автобус ещё в очереди. Оставь ему зелёный до въезда и дай освободить перекрёсток перед следующим потоком.',
+  coach_emergencyPassed:'Когда появится спецмашина, освободи очередь перед ней. Проведи её до выезда, пока идёт обратный отсчёт.',
+  coach_pedestrians:'Дай общий стоп и дождись, пока машины освободят зебру. Открой переход значком пешехода и подержи потоки до последнего человека.',
+  coach_eventsCompleted:'Следи за предупреждением о событии. Чтобы оно пошло в зачёт, проведи движение без аварий до его окончания.',
+  coach_jam:'В следующий раз обрати внимание, куда поворачивает первая машина в очереди. Освободи ей выезд, затем дай зелёный.',
+  coach_bridgeJam:'Следи за очередью встречных. Запроси смену направления заранее, чтобы встречные получили зелёный, как только мост освободится.',
+  coach_collision:'Закрой первый въезд и проследи за последней машиной. Открывай пересекающийся поток, когда она освободит дорогу.',
+  coach_runner:'Следи за восклицательным знаком. Дай «Всем СТОП», пока нарушитель ещё у стоп-линии.',
+  coach_quit:'Жалованье зачисляется в конце дежурства, когда выполнена норма. Можем повторить с тем же потоком машин.'
+});
+Object.assign(strings.en,{
+  goal:'Shift quota missed',miroReview:'Shift review with Miro',shiftFigures:'Shift statistics',retryShift:'Retry this shift',crosswalkAt:'Crosswalk',reviewTimeLeft:'Time left on duty',reviewMissedRun:'Watch the {road} approach for the run due at {clock} on the shift clock.',redEntry:'The driver from the {road} approach entered on red.',
+  coach_passed:'Try sending cars through in small groups. While one group leaves, pick the approach to open next.',
+  coach_cargo:'Match the truck’s mark to its ship. If cars are queued ahead of the load, give them green early.',
+  coach_pupils:'The three pupils wait at the north zebra. Call All Stop, wait for my signal, then open the crossing. They count when they reach the school doors.',
+  coach_onSchedule:'Watch for the marked run at its approach. Its driver needs to reach the far exit before the deadline.',
+  coach_convoy:'Send two vehicles from each side while the bridge has one lane. Request the other direction once the second vehicle enters.',
+  coach_buses:'Look for the bus in the queue. Hold green until it enters, then let it clear the junction before opening crossing traffic.',
+  coach_emergencyPassed:'When an emergency vehicle appears, clear the queue ahead of it. Get it to the exit before its timer runs out.',
+  coach_pedestrians:'Call All Stop and wait for traffic to clear the zebra. Select the walking figure and hold traffic until the last pedestrian is across.',
+  coach_eventsCompleted:'Watch for the event warning. Keep traffic moving without a collision until the event ends to get credit.',
+  coach_jam:'Check where the first car in the queue is turning. Clear its exit, then give that approach green.',
+  coach_bridgeJam:'Watch the waiting convoy. Request the other direction early so it gets green as soon as the bridge clears.',
+  coach_collision:'Close the first approach and watch the last car. Open the crossing flow once that car clears its path.',
+  coach_runner:'Watch for the exclamation mark. Call All Stop while the reckless driver is still at the line.',
+  coach_quit:'Pay comes at the end of a full duty once its quota is met. We can try again with the same traffic.'
+});
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}
 

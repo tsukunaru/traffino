@@ -341,19 +341,25 @@ export class Simulation {
       this.grid[gz*12+gx].push(v);
     }
     for(const person of this.people)if(person.active&&!person.schoolStep)for(const v of this.vehicles)if(v.active&&!v.crashLeft&&v.speed>.4&&overlaps(v,person)) {
-      person.active=false;this.crash(v);if(!this.running)return;break;
+      person.active=false;this.crash(v,null,person);if(!this.running)return;break;
     }
   }
 
-  crash(a,b) {
+  crash(a,b,pedestrian) {
     if(this.invulnerable)return;
     this.circuit?.clear();
+    const terminal=!b||this.mode==='hardcore'||this.stats.collisions+1>=3;
+    if(terminal){
+      // These actors belong to the finished shift. Its pools stop advancing at impact.
+      const vehicles=b?[a,b]:[a];
+      this.impact={vehicles,pedestrian,runner:vehicles.find(v=>v.committed&&v.runnerAt!==null)};
+    }
     for(const car of [a,b])if(car?.order?.status==='enroute')car.order.status='missed';
     a.runnerAt=null;a.crashLeft=B.wreckTime-this.towDiscount;a.speed=0;a.state='Crashed';
     if(b){b.runnerAt=null;b.crashLeft=a.crashLeft;b.speed=0;b.state='Crashed';}
     this.stats.collisions++;this.flow=Math.max(1,this.flow-.85);this.stats.score=Math.max(0,this.stats.score-B.collisionPenalty);
     this.emit('collision',{x:a.x,z:a.z,direction:a.direction,pedestrian:!b});
-    if(!b||this.mode==='hardcore'||this.stats.collisions>=3)this.end(!b?'pedestrian':'collision');
+    if(terminal)this.end(!b?'pedestrian':'collision');
   }
 
   queuePoint(direction,index,out) {

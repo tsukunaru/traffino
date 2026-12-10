@@ -122,6 +122,29 @@
 .post-label {position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:20px;align-items:center;justify-content:space-between;
   width:max-content;max-width:94%;padding:12px 18px;border:2px solid #344b40;border-radius:12px;background:#fff4d9;color:#2d473f;box-shadow:0 3px #897351;pointer-events:auto}
 .post-label strong {font-size:18px}
+.impact-legend,.review-quotas {display:grid;list-style:none;padding:0;margin:0}
+.impact-legend {gap:4px;margin:6px 0;color:#324d4d;font-size:14px;font-weight:700}
+.impact-legend li {display:flex;align-items:center;gap:8px}
+.impact-legend svg,.path-key {width:23px;height:17px;flex:none}
+.path-key {border:1px solid #405055;border-radius:4px;background-color:#414f54;background-repeat:no-repeat;background-position:center}
+.path-0 {background-image:linear-gradient(#ffcf65,#ffcf65);background-size:15px 4px}
+.path-1 {background-image:linear-gradient(#9de3ff 2px,transparent 2px 5px,#9de3ff 5px);background-size:15px 7px}
+.shift-review {margin:16px auto 8px;padding:14px 18px;text-align:left;background:#fff8e6;border:1px solid #bdaa88;border-radius:12px;box-shadow:0 2px #d5c4a4}
+.review-quotas li {display:grid;grid-template-columns:18px 1fr auto;align-items:baseline;gap:6px;padding:5px 0;border-bottom:1px dashed #d6c9aa;color:#365c50}
+.review-quotas li.short {color:#924324;font-weight:750}
+.review-quotas b,.review-fact b {font-variant-numeric:tabular-nums}
+.review-fact {margin:0;color:#3b4e43;font-size:14px;font-weight:650}
+.review-speech {display:flex;align-items:center;gap:12px;margin:12px 0 0}
+.review-speech img {object-fit:cover;border:2px solid #fff4d8;outline:1px solid #9a8d75;border-radius:6px;flex:none}
+.review-speech strong {color:#376359;font-size:13px}
+.review-speech p {margin:2px 0 0;color:#35463f;font-size:15px;line-height:1.45}
+@media(max-width:480px){.shift-review {padding:10px}.review-speech {gap:9px}.impact-legend {font-size:12px}.post-label.incident-report {flex-wrap:wrap;justify-content:center}}
+@media(max-height:430px) and (min-width:500px){
+  .results:has(.shift-review) {padding:12px 18px}
+  .results:has(.shift-review) h1 {font-size:24px;margin:2px 0}
+  .shift-review {display:grid;grid-template-columns:minmax(135px,.85fr) 1.4fr;align-items:center;gap:12px;margin:7px 0;padding:8px 10px}
+  .review-speech {margin:0;gap:8px}.review-speech img {width:32px;height:40px}.review-speech p {font-size:13px}
+}
 @media (min-aspect-ratio:1/1) and (min-height:570px) {
   .mentor-note {width:min(22%,300px);max-width:300px}
 }

@@ -20,7 +20,7 @@ export class UI {
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
     else if(a.screen==='dispatch')this.root.innerHTML=this.dispatch();
-    else if(a.screen==='incident')this.root.innerHTML=`<section class="post-label incident-report"><div><small>${t('incident')}</small><strong>${t(a.game.reason)}</strong>${a.game.reason==='jam'?`<p>${t(DIRS[a.game.jamDirection])} · ${t('queue')} ${a.game.queues[a.game.jamDirection].count} · ${t('longestWait')} ${Math.ceil(a.game.queues[a.game.jamDirection].longest)} ${t('seconds')}</p>`:''}</div>${this.button(t('report'),'report','','primary',false,'ledger')}</section>`;
+    else if(a.screen==='incident')this.root.innerHTML=`<section class="post-label incident-report"><div><small>${t('incident')}</small><strong>${t(a.game.reason)}</strong>${this.impactLegend()}${a.game.reason==='jam'?`<p>${t(DIRS[a.game.jamDirection])} · ${t('queue')} ${a.game.queues[a.game.jamDirection].count} · ${t('longestWait')} ${Math.ceil(a.game.queues[a.game.jamDirection].longest)} ${t('seconds')}</p>`:''}</div>${this.button(t('report'),'report','','primary',false,'ledger')}</section>`;
     else if(a.screen==='results')this.root.innerHTML=this.results();
     else {
       const content={story:()=>this.story(),collection:()=>this.collection(),challenges:()=>this.challenges(),progress:()=>this.progress(),settings:()=>this.settings()}[a.screen]?.()??'';
@@ -183,11 +183,54 @@ export class UI {
       }
     }
   }
+  impactLegend(){
+    const g=this.app.game,t=this.t,impact=g.impact;
+    if(!impact)return '';
+    const paths=impact.vehicles.map((car,i)=>`<li><i class="path-key path-${i}" aria-hidden="true"></i>${t(car.kind)} · ${t(DIRS[car.direction])} → ${t(DIRS[car.route.exit])}</li>`);
+    if(impact.pedestrian)paths.push(`<li>${icon('person')}${t('crosswalkAt')} · ${t(DIRS[impact.pedestrian.direction])}</li>`);
+    return '<ul class="impact-legend">'+paths.join('')+'</ul>';
+  }
+  shiftReview(){
+    const g=this.app.game,t=this.t;
+    let rows='',line='';
+    if(g.reason==='goal'){
+      const goals=[{stat:'passed',target:g.level?.goal??SERVICE.rushGoal},...(g.level?.objectives??[])];
+      const missed=goals.find(o=>o.stat!=='passed'&&g.stats[o.stat]<o.target)?.stat??'passed';
+      rows='<ul class="review-quotas">'+goals.map(({stat,target})=>{
+        const n=g.stats[stat]??0,met=n>=target;
+        return `<li class="${met?'met':'short'}"><span aria-hidden="true">${met?'✓':'−'}</span><span>${t(stat==='passed'?'vehicles':stat)}</span><b>${n} / ${target}</b></li>`;
+      }).join('')+'</ul>';
+      line=t('coach_'+(SAILINGS[missed]?'cargo':['northConvoy','southConvoy'].includes(missed)?'convoy':missed));
+      const order=g.orders?.find(o=>o.status==='missed'&&(missed==='onSchedule'||o.sailing===missed));
+      if(order)line+=' '+t('reviewMissedRun').replace('{road}',t(DIRS[order.direction])).replace('{clock}',clock(g.duration-order.due));
+    }else if(g.reason==='jam'){
+      const q=g.queues[g.jamDirection];
+      rows=`<p class="review-fact">${t(DIRS[g.jamDirection])} · ${t('queue')} ${q.count} · ${t('longestWait')} ${Math.ceil(q.longest)} ${t('seconds')}</p>`;
+      line=t(g.highway?.phase==='closed'?'coach_bridgeJam':'coach_jam');
+    }else if(g.reason==='collision'||g.reason==='pedestrian'){
+      rows=this.impactLegend();
+      line=t(g.reason==='pedestrian'?'coach_pedestrians':g.impact?.runner?'coach_runner':'coach_collision');
+      if(g.impact?.runner)line=t('redEntry').replace('{road}',t(DIRS[g.impact.runner.direction]))+' '+line;
+    }else if(g.reason==='quit'){
+      const finite=Number.isFinite(g.duration);
+      const left=Math.max(0,Math.ceil((finite?g.duration:g.duty.number*SERVICE.dutySeconds)-g.elapsed));
+      rows=`<p class="review-fact">${t('reviewTimeLeft')} <b>${clock(left)}</b></p>`;
+      line=t('coach_quit');
+    }else return '';
+    return `<section class="shift-review" aria-label="${t('miroReview')}">${rows}<div class="review-speech"><img src="./assets/miro-portrait.jpg" width="48" height="54" alt=""><div><strong>${t('miroName')}</strong><p>${line}</p></div></div></section>`;
+  }
   results() {
     const a=this.app,g=a.game,t=this.t,s=g.stats,r=a.reward,ready=MISSIONS.filter(m=>!a.progress.data.session.claimed.includes(m.id)&&(a.progress.data.session.progress[m.stat]??0)>=a.progress.challengeTarget(m,'session')).length;
+    const review=this.shiftReview();
+    const actions=`<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t(review?'retryShift':'retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>`;
     const firstChoices=r.periods&&!a.progress.grade&&!a.progress.data.career.learned.length?TRAINING.filter(s=>!s.requires.length&&a.progress.canLearn(s)):[];
-    return `<div class="panel-wrap"><section class="panel results"><span class="eyebrow">${t('results')} · ${g.contract?t(g.highway?'bridgeFreight':g.mode):t('day')+' '+s.day}</span><h1>${t(g.reason)}</h1>${r.medal?`<div class="result-medal medal-${r.medal}">★ <span>${t(['','bronze','silver','gold'][r.medal])}</span> ★</div>`:''}<div class="result-best">${t('best')}: ${a.progress.data.best[g.mode]}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow','×'+s.maxFlow.toFixed(1)],['averageWait',s.averageWait.toFixed(1)+t('seconds')],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div><div class="unlock-list">${a.progress.dirty?this.button(t('retrySave'),'retrySave'):''}${(a.unlocks??[]).map(text=>`<p>★ ${text}</p>`).join('')}</div>${Number.isInteger(g.jamDirection)?`<p class="settlement-note">${t(DIRS[g.jamDirection])} · ${t('queue')} ${g.queues[g.jamDirection].count} · ${t('jamLesson')}</p>`:''}${ready?this.button(t('readyChallenges')+': '+ready,'challenges','','ready-reward',false,'star'):''}<details><summary>${t('lifetime')} · ${t('results')}</summary><div class="stats-list">${['buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','longestWait','longestQueue','rushHours','eventsCompleted',...(g.circuit?['circuits']:[]),...(g.highway?['northConvoy','southConvoy']:[])].map(k=>`<span>${t(k==='emergencyFailed'?'emergencyFailedStat':k)}<b>${Math.round(s[k])}</b></span>`).join('')}</div></details><p class="settlement-note">${g.contract?this.objectives(g.contract,s)+' · ':''}${t(r.periods?'dutyPaid':'unpaid')}${r.periods?' · '+r.periods:''}</p><div class="pay-slip"><div><small>${t('earnedPay')}</small><b>◈ ${r.wages-r.premium}</b>${r.premium?`<small>${t('skill_dividend')} · + ${r.premium}</small>`:''}</div><div><small>${t('shiftBonus')}</small><b>◈ ${r.bonus}</b>${r.clean?`<small>${t('skill_cleanPay')} · +${r.clean}</small>`:''}${g.tightPlan?`<small>${t('skill_volume')} · +${r.plan}</small>`:''}${g.contract&&r.periods?`<small>${t('contractFee')} · ◈ ${g.contract.fee}</small>`:''}</div>${this.button(t('readyToEquip'),'progress','','',false,'ledger')}</div>
-    ${firstChoices.length?`<div class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><div><b>${t('miroName')}</b> ${t('firstKit')}<div class="button-row">${firstChoices.map(s=>this.button(t('skill_'+s.id)+' · '+s.cost+' ◈','shopSkill',s.id)).join('')}</div></div></div>`:a.progress.data.runs===1&&r.periods?`<p class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><span><b>${t('miroName')}</b> ${t('firstPurchase')}</span></p>`:`<p class="muted">${t('resultTip')}</p>`}<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t('retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>${r.periods&&a.platform.rewardedAvailable?this.button(t(a.progress.data.adRewardRun===a.progress.data.runs?'claimed':'watchAd')+(a.progress.data.adRewardRun===a.progress.data.runs?'':' · +'+AD_COINS+' ◈'),'rewarded','','reward-ad',a.transitioning||a.progress.data.adRewardRun===a.progress.data.runs):''}${r.periods&&a.platform.rewardedAvailable?`<small class="ad-explanation">${t('adCosmetic')}</small>`:''}</section></div>`;
+    const score=`<div class="result-best">${t('best')}: ${a.progress.data.best[g.mode]}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow','×'+s.maxFlow.toFixed(1)],['averageWait',s.averageWait.toFixed(1)+t('seconds')],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div>`;
+    return `<div class="panel-wrap"><section class="panel results"><span class="eyebrow">${t('results')} · ${t(g.mode==='story'?'shift'+g.shift:g.highway?(g.contract?'bridgeFreight':'bridgeDuty'):g.mode)}</span><h1>${t(g.reason)}</h1>${review?review+actions:''}${r.medal?`<div class="result-medal medal-${r.medal}">★ <span>${t(['','bronze','silver','gold'][r.medal])}</span> ★</div>`:''}
+    ${review?'':score}
+    <div class="unlock-list">${a.progress.dirty?this.button(t('retrySave'),'retrySave'):''}${(a.unlocks??[]).map(text=>`<p>★ ${text}</p>`).join('')}</div>${ready?this.button(t('readyChallenges')+': '+ready,'challenges','','ready-reward',false,'star'):''}
+    <p class="settlement-note">${g.contract&&g.reason!=='goal'?this.objectives(g.contract,s)+' · ':''}${t(r.periods?'dutyPaid':'unpaid')}${r.periods?' · '+r.periods:''}</p><div class="pay-slip"><div><small>${t('earnedPay')}</small><b>◈ ${r.wages-r.premium}</b>${r.premium?`<small>${t('skill_dividend')} · + ${r.premium}</small>`:''}</div><div><small>${t('shiftBonus')}</small><b>◈ ${r.bonus}</b>${r.clean?`<small>${t('skill_cleanPay')} · +${r.clean}</small>`:''}${g.tightPlan?`<small>${t('skill_volume')} · +${r.plan}</small>`:''}${g.contract&&r.periods?`<small>${t('contractFee')} · ◈ ${g.contract.fee}</small>`:''}</div>${this.button(t('readyToEquip'),'progress','','',false,'ledger')}</div>
+    <details><summary>${t('shiftFigures')}</summary>${review?score:''}<div class="stats-list">${['buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','longestWait','longestQueue','rushHours','eventsCompleted',...(g.circuit?['circuits']:[]),...(g.highway?['northConvoy','southConvoy']:[])].map(k=>`<span>${t(k==='emergencyFailed'?'emergencyFailedStat':k)}<b>${Math.round(s[k])}</b></span>`).join('')}</div></details>
+    ${firstChoices.length?`<div class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><div><b>${t('miroName')}</b> ${t('firstKit')}<div class="button-row">${firstChoices.map(s=>this.button(t('skill_'+s.id)+' · '+s.cost+' ◈','shopSkill',s.id)).join('')}</div></div></div>`:a.progress.data.runs===1&&r.periods?`<p class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><span><b>${t('miroName')}</b> ${t('firstPurchase')}</span></p>`:''}${review?'':actions}${r.periods&&a.platform.rewardedAvailable?this.button(t(a.progress.data.adRewardRun===a.progress.data.runs?'claimed':'watchAd')+(a.progress.data.adRewardRun===a.progress.data.runs?'':' · +'+AD_COINS+' ◈'),'rewarded','','reward-ad',a.transitioning||a.progress.data.adRewardRun===a.progress.data.runs):''}${r.periods&&a.platform.rewardedAvailable?`<small class="ad-explanation">${t('adCosmetic')}</small>`:''}</section></div>`;
   }
   collection() {
     const t=this.t,s=this.app.progress.data,previews=this.app.view.vehiclePreviews();return `<span class="eyebrow">${t('discovered')} ${Object.keys(s.collection).length}/${Object.keys(VEHICLES).length}</span><h1>${t('collection')}</h1><div class="collection-grid">${Object.entries(VEHICLES).map(([id,v])=>{const c=s.collection[id];return `<article class="collection-card ${!c?'undiscovered':''}"><img class="vehicle-preview" src="${previews[id]}" alt="${t(id)}" width="240" height="180"><small>${t(v.rarity)}</small><h3>${t(id)}</h3><p>${c?`${t('seen')}: ${c.seen} · ${t('passed')}: ${c.passed}`:t('unknown')}</p></article>`;}).join('')}</div>`;

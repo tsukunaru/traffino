@@ -71,7 +71,7 @@ class App {
     if(screen==='brief')this.dialogueTopic=null;
     const visible=this.game&&['gameplay','paused','results','photo','incident'].includes(screen)?this.game:this.demo;
     if(visible&&this.view.boundGame!==visible){this.view.setMap(visible.map);this.view.bind(visible);}
-    if(['brief','progress','postView'].includes(screen))this.ui?.toastElement.classList.remove('show');
+    if(['brief','progress','postView','results','incident'].includes(screen))this.ui?.toastElement.classList.remove('show');
     this.screen=screen;this.pause.set('screen',screen!=='gameplay');this.syncActivity();this.ui?.render();this.view?.resize();
     if(screen==='gameplay')this.ui?.updateHUD();
   }
@@ -89,7 +89,7 @@ class App {
     this.progress.sync(this.game.stats,this.game.mode);
     if(this.screen==='gameplay'&&this.progress.rank>oldRank){this.ui.toastText(this.ui.t('rankUp')+' · '+this.ui.t('rank'+this.progress.rank));this.audio.event('unlock');this.view.event('unlock');}
   }
-  start(mode,shift=0,tightPlan=false) {
+  start(mode,shift=0,tightPlan=false,retryFrom) {
     if(this.transitioning)return;
     const job=Object.hasOwn(CONTRACTS,mode)?CONTRACTS[mode]:null;
     if(job&&!this.progress.canTakeContract(mode))return;
@@ -99,7 +99,7 @@ class App {
     if(mode==='story'&&(shift<0||shift>7||(shift>0&&!this.progress.data.story[shift-1])))return;
     this.runStart={rank:this.progress.rank,story:[...this.progress.data.story],collection:Object.keys(this.progress.data.collection),reputation:this.progress.data.reputation};this.unlocks=[];
     this.progress.start();this.nextAutosave=5;this.shift=shift;this.isBest=false;this.oldBest=this.progress.data.best[mode];this.autoResume=false;
-    this.game=new Simulation({mode,shift,map:this.map(),seed:job?job.seed+this.progress.data.contracts[mode]:undefined,skills:[...this.progress.data.career.certified,...this.progress.data.career.learned],incident:this.dispatchKind,tightPlan,emit:(name,data)=>this.event(name,data)});
+    this.game=new Simulation({mode,shift,map:retryFrom?.map??this.map(),seed:retryFrom?.seed??(job?job.seed+this.progress.data.contracts[mode]:undefined),skills:[...this.progress.data.career.certified,...this.progress.data.career.learned],incident:this.dispatchKind,tightPlan,emit:(name,data)=>this.event(name,data)});
     this.view.setMap(this.game.map);this.view.bind(this.game);this.view.baseAngle=0;this.view.zoom=1;this.input.clear();this.show('gameplay');
     if([...this.pause.reasons].some(r=>r!=='screen'))this.show('paused');
     this.audio.unlock();
@@ -202,7 +202,10 @@ class App {
       this.dialogueTopic=value;this.ui.render();this.ui.root.querySelector('.speech-balloon').focus({preventScroll:true});
     }
     else if(name==='startStory')void this.afterAd(()=>this.start('story',Number(value)));
-    else if(name==='retry')void this.afterAd(()=>this.start(this.game.mode,this.game.shift,this.game.tightPlan));
+    else if(name==='retry'&&this.screen==='results'){
+      const g=this.game;
+      void this.afterAd(()=>this.start(g.mode,g.shift,g.tightPlan,g.reason==='complete'?undefined:g));
+    }
     else if(name==='menu'){this.game=null;this.view.setMap(this.demo.map);this.view.bind(this.demo);this.show('menu');}
     else if(name==='pause'){this.autoResume=false;this.show('paused');this.saveSession();}
     else if(name==='resume'){this.autoResume=false;if(![...this.pause.reasons].some(r=>r!=='screen'))this.show('gameplay');}

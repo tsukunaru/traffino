@@ -1,0 +1,145 @@
+Music by Kevin MacLeod (incompetech.com)
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Full recordings converted to Ogg Opus and level adjusted for in-game playback.
+
+menu.ogg — "Dispersion Relation"
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100258
+
+day.ogg — "Sidewalk Shade"
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200103
+
+rush.ogg — "George Street Shuffle"
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300035
+
+evening.ogg — "Cool Vibes"
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100863
+
+Sound effects and ambience from Freesound
+Creative Commons Zero 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+Excerpts trimmed, filtered, gain matched and encoded to Ogg Opus. Loops use a short crossfade.
+
+tap.ogg — Click - Wooden 2 by GameAudio
+https://freesound.org/people/GameAudio/sounds/220196/
+
+go.ogg — F-hi-2.WAV by stomachache
+https://freesound.org/people/stomachache/sounds/130525/
+
+stop.ogg — Marimba note struck by LloydEvans09
+https://freesound.org/people/LloydEvans09/sounds/185833/
+
+pause.ogg — key-clack1 by chris112233
+https://freesound.org/people/chris112233/sounds/738440/
+
+confirm.ogg — Woodblock-soft.wav by hollandm
+https://freesound.org/people/hollandm/sounds/692828/
+
+reward.ogg — coins 05.wav by Anthousai
+https://freesound.org/people/Anthousai/sounds/336571/
+
+unlock.ogg — desk bell center.mp3 by tonmayster
+https://freesound.org/people/tonmayster/sounds/685111/
+
+mission.ogg — Powerup/success.wav by GabrielAraujo
+https://freesound.org/people/GabrielAraujo/sounds/242501/
+
+flow.ogg — bicycle-bell_19.wav by newagesoup
+https://freesound.org/people/newagesoup/sounds/383631/
+
+warning.ogg — Studio Grand Notification by Allesyt
+https://freesound.org/people/Allesyt/sounds/818998/
+
+horn.ogg — CarHorn_Takes by BaggoNotes
+https://freesound.org/people/BaggoNotes/sounds/719428/
+
+hornDouble.ogg — Car Horn.wav by DuranBurrus
+https://freesound.org/people/DuranBurrus/sounds/547667/
+
+hornLow.ogg — truck real horn honk quick polite warning.flac by kyles
+https://freesound.org/people/kyles/sounds/637923/
+
+hornToy.ogg — 1933 Austin 10 Clifton Roadster horn by SpliceSound
+https://freesound.org/people/SpliceSound/sounds/828939/
+
+crash.ogg — Car Crash (with Glass) by magnuswaker
+https://freesound.org/people/magnuswaker/sounds/592388/
+
+brake.ogg — WaHi Airbrakes blast.mp3 by chripei
+https://freesound.org/people/chripei/sounds/393663/
+
+tick.ogg — VEHCar_NISSAN SENTRA-TURNING SIGNAL_MP.wav by MPierluissi
+https://freesound.org/people/MPierluissi/sounds/446322/
+
+ambulance.ogg — Ambulance siren at 2nd Ave and Black St by SoundsLikeYukon
+https://freesound.org/people/SoundsLikeYukon/sounds/864904/
+
+ambulance2.ogg — Ambulance siren at 2nd Ave and Black St by SoundsLikeYukon
+https://freesound.org/people/SoundsLikeYukon/sounds/864904/
+
+firetruck.ogg — German fire engine by Breviceps
+https://freesound.org/people/Breviceps/sounds/465700/
+
+firetruck2.ogg — German fire engine by Breviceps
+https://freesound.org/people/Breviceps/sounds/465700/
+
+police.ogg — Police siren by sofialomba
+https://freesound.org/people/sofialomba/sounds/469411/
+
+police2.ogg — Police siren by sofialomba
+https://freesound.org/people/sofialomba/sounds/469411/
+
+whistle.ogg — Referee whistle sound.wav by Rosa-Orenes256
+https://freesound.org/people/Rosa-Orenes256/sounds/538422/
+
+bell.ogg — School bell.wav by deleted_user_7020630
+https://freesound.org/people/deleted_user_7020630/sounds/378394/
+
+cargo.ogg — Metal Clank (Wobbling) by Mish7913
+https://freesound.org/people/Mish7913/sounds/741356/
+
+radio.ogg — Walkie-talkie end of transmission by LukaCafuka
+https://freesound.org/people/LukaCafuka/sounds/760245/
+
+pass.ogg — Car passing by.wav by hinzebeat
+https://freesound.org/people/hinzebeat/sounds/171447/
+
+pass2.ogg — car passing by in distance by PhilllChabbb
+https://freesound.org/people/PhilllChabbb/sounds/268865/
+
+heavy.ogg — Bus 4 by mahir376
+https://freesound.org/people/mahir376/sounds/836983/
+
+steps.ogg — Walking footsteps on pavement.WAV by thomasanthony321
+https://freesound.org/people/thomasanthony321/sounds/682773/
+
+bird.ogg — bird chirp by soltys176
+https://freesound.org/people/soltys176/sounds/816090/
+
+gulls.ogg — Seagulls_short.wav by Lydmakeren
+https://freesound.org/people/Lydmakeren/sounds/510917/
+
+car.ogg — car, engine, start, Chevrolet Lacetti 1.4 by AlexanderChe
+https://freesound.org/people/AlexanderChe/sounds/362942/
+
+bus.ogg — bus24 idle by prabashm
+https://freesound.org/people/prabashm/sounds/711409/
+
+truck.ogg — Diesel idle 2.wav by C-V
+https://freesound.org/people/C-V/sounds/565597/
+
+van.ogg — SFX_Car_Engine_Outside_Idle.wav by GiocoSound
+https://freesound.org/people/GiocoSound/sounds/401552/
+
+city.ogg — AMBTraf_Distant Traffic Ambience, Kids, Birds, 7 am, Morning, Mumbai, INDIA_The SFX Company_Free SFX Pack 01.wav by thesfxcompany
+https://freesound.org/people/thesfxcompany/sounds/612272/
+
+night.ogg — crickets night short nice some skyline Montreal, Canada.flac by kyles
+https://freesound.org/people/kyles/sounds/455685/
+
+harbor.ogg — Harbor Ambience 2 by clif_creates
+https://freesound.org/people/clif_creates/sounds/254130/
+
+highway.ogg — Motorway_Midnight_Cars Passing by LewisEmmott5
+https://freesound.org/people/LewisEmmott5/sounds/732696/
+
+works.ogg — Baustelle/construction area, Arbeitsgerät/working tool, jackhammer.mp3 by Filmheldin
+https://freesound.org/people/Filmheldin/sounds/501157/

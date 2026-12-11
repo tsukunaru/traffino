@@ -274,6 +274,7 @@ export class Simulation {
     if(!v.committed && v.s>stop+.025){
       if(this.signals[v.direction])v.runnerAt=null;
       v.convoy=this.highway?.phase==='closed';v.committed=true;
+      this.emit('vehicleEntered',v);
     }
     if(v.convoy && v.s>v.route.exitS+v.length/2+.25){
       this.stats[v.direction===0?'northConvoy':'southConvoy']++;v.convoy=false;

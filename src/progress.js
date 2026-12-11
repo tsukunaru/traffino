@@ -7,7 +7,7 @@ const integer=(v, max=1e12)=>Number.isFinite(v)?clamp(Math.floor(v),0,max):0;
 const statistic=v=>Number.isFinite(v)?clamp(v,0,1e12):0;
 export function freshSave() {
   const contracts=Object.fromEntries(Object.keys(CONTRACTS).map(id=>[id,0]));
-  return {version:SAVE_VERSION,contracts,career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},best:{endless:0,rush:0,hardcore:0,highway:0,story:0,...contracts},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,language:'',shake:true,haptics:false,quality:'medium',pedKey:'Shift'},runs:0,adRewardRun:0};
+  return {version:SAVE_VERSION,contracts,career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},best:{endless:0,rush:0,hardcore:0,highway:0,story:0,...contracts},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,traffic:.7,dispatchVolume:.7,language:'',shake:true,haptics:false,quality:'medium',pedKey:'Shift'},runs:0,adRewardRun:0};
 }
 export function parseSave(raw) {
   try {
@@ -38,7 +38,10 @@ export function parseSave(raw) {
     s.cosmetics=COSMETICS.filter(c=>c.id==='classic'||x.cosmetics?.includes?.(c.id)).map(c=>c.id);
     if(s.cosmetics.includes(x.selectedCosmetic))s.selectedCosmetic=x.selectedCosmetic;
     if(INTERSECTIONS.some(m=>m.id===x.map&&m.unlock<=s.reputation))s.map=x.map;
-    for(const k of ['master','music','sfx'])if(Number.isFinite(x.settings?.[k]))s.settings[k]=clamp(x.settings[k],0,1);
+    for(const k of ['master','music','sfx','traffic','dispatchVolume']){
+      const value=x.settings?.[k]??(['traffic','dispatchVolume'].includes(k)?s.settings.sfx:undefined);
+      if(Number.isFinite(value))s.settings[k]=clamp(value,0,1);
+    }
     for(const k of ['shake','haptics'])if(typeof x.settings?.[k]==='boolean')s.settings[k]=x.settings[k];
     if(['ru','en'].includes(x.settings?.language))s.settings.language=x.settings.language;
     if(x.settings?.pedKey==='Control')s.settings.pedKey='Control';

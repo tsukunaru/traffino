@@ -26,6 +26,11 @@ export function vehicleParts(kind,onDuty=false) {
     for(const side of [-1,1])for(let i=0;i<5;i++)part(side*w*.493,1.35,-l*.35+i*l*.165,.04,.58,l*.13,PALETTE.glass);
     part(w*.5,.89,l*.29,.04,1.17,.55,PALETTE.ink);part(w*.52,1.10,l*.29,.035,.54,.43,PALETTE.glass);
     part(0,.83,l*.48,w*.94,.15,.045,PALETTE.cream);
+    part(0,1.58,l*.472,w*.44,.15,.038,PALETTE.ink);
+    part(0,1.58,l*.478,w*.30,.055,.034,PALETTE.yellow);
+    part(0,1.91,-l*.18,w*.69,.14,l*.23,0xe6d4ad);
+    for(let i=0;i<4;i++)part(0,1.988,-l*(.25-i*.048),w*.48,.029,.08,0x829394);
+    for(const side of [-1,1])part(side*w*.502,.94,-l*.12,.028,.106,l*.65,PALETTE.cream);
   }else if(big){
     part(0,1.08,l*.26,w*.93,.8,l*.37,c);part(0,1.24,l*.447,w*.79,.43,.04,PALETTE.glass);
     const cargo=kind==='truck'?(onDuty?0x297b7b:0xd5af78):kind==='garbage'?0x689c7d:c;
@@ -72,7 +77,22 @@ export function vehicleParts(kind,onDuty=false) {
     }
     part(0,.852,l*.32,w*.76,.059,l*.275,c);
     part(0,.836,-l*.39,w*.8,.056,l*.16,c);
-    if(kind==='taxi'){part(0,1.49,0,.56,.22,.3,PALETTE.cream);part(0,1.51,.16,.33,.08,.025,PALETTE.ink);}
+    if(kind==='car'||kind==='taxi'){
+      for(const side of [-1,1]){
+        part(side*w*.35,.68,l*.481,.40,.25,.071,0x495767);
+        part(side*w*.35,.69,-l*.481,.40,.23,.071,0x72494b);
+        part(side*w*.51,.51,0,.04,.06,l*.38,0x687889);
+        part(side*w*.448,.98,-l*.165,.04,.041,.14,PALETTE.cream);
+      }
+      part(0,.84,-l*.43,w*.65,.044,.055,0xe0cfa6);
+    }
+    if(kind==='taxi'){
+      part(0,1.40,0,.65,.065,.36,PALETTE.ink);part(0,1.52,0,.56,.22,.3,PALETTE.cream);
+      for(const side of [-1,1]){
+        for(let i=-1;i<=1;i++)part(i*.135,1.52,side*.16,.079,.09,.024,PALETTE.ink);
+        for(let i=0;i<6;i++)part(side*w*.512,.61+(i%2)*.118,-l*.18+i*.149,.028,.118,.149,PALETTE.ink);
+      }
+    }
     if(kind==='police')for(const side of [-1,1]){
       part(side*w*.501,.63,-.04,.035,.28,l*.73,PALETTE.white);
       for(let i=0;i<5;i++)part(side*w*.521,.62+(i%2)*.08,-l*.24+i*.22,.025,.085,.20,0x3e627d);
@@ -95,7 +115,11 @@ export function vehicleParts(kind,onDuty=false) {
   }
   part(0,.447,-l*.492,w*.26,.095,.025,PALETTE.cream);
   part(0,.46,l*.48,w*.88,.16,.14,PALETTE.cream);part(0,.44,-l*.48,w*.83,.13,.12,PALETTE.ink);
-  for(const side of [-1,1]){part(side*w*.31,.68,l*.497,.26,.20,.045,0xffebb4,'headlight');part(side*w*.33,.69,-l*.501,.24,.17,.045,0xb54f4b,'brake');part(side*w*.43,.71,l*.488,.12,.11,.08,0xe5a454,'indicator');}
+  for(const side of [-1,1]){
+    part(side*w*.30,.68,l*.497,.25,.20,.045,0xffebb4,'headlight');
+    part(side*w*.30,.69,-l*.501,.23,.17,.05,0xb54f4b,'brake');
+    for(const end of [-1,1])part(side*w*.446,.705,end*l*.493,.137,.14,.12,0xe5a454,'indicator');
+  }
   if(onDuty){
     if(kind==='truck')for(const z of [-1.72,-.16])part(0,1.27,z,1.63,1.16,.09,0xe9cf88);
     part(0,1.91,-.8,.95,.08,.95,0x31444a);p.at(-1).yaw=Math.PI/4;

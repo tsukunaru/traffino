@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BALANCE as B, VEHICLES, COSMETICS, SCHOOL_PATH, SAILINGS } from './config.js';
-import { rotate } from './routes.js';
+import { rotate, indicator } from './routes.js';
 import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity, drawPortCrane } from './art.js';
 
 import { figureParts, joints, residents, residentAt, classmates, belongings, outerwear, roadWorker, paintUniform } from './figures.js';
@@ -9,6 +9,7 @@ import { figureParts, joints, residents, residentAt, classmates, belongings, out
 import { insideWorkZone } from './highway.js';
 import { drawRoadSite, drawHazards, drawImpactRoutes, drawSignalPaddle } from './incidents.js';
 
+const carPaint=[VEHICLES.car.color,0x699eab,0xeccfad,0x88aa80,0xa08397,0x526783];
 export class CityView {
   constructor(host,map,career={learned:[],certified:[]}) {
     this.postSkills=new Set([...career.learned,...career.certified]);
@@ -70,10 +71,10 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.chassis=this.instances(fleet,'chassis');
     this.models=Object.fromEntries(Object.keys(VEHICLES).map(kind=>[kind,vehicleParts(kind)]));
     this.dutyModels={...this.models,truck:vehicleParts('truck',true),schoolbus:vehicleParts('schoolbus',true)};
-    this.cars=this.instances(fleet*55,'box');this.cabs=this.instances(fleet,'cab');
+    this.cars=this.instances(fleet*58,'box');this.cabs=this.instances(fleet,'cab');
     // Cones and the recovery truck share the wheel batch; the school bell uses one hub.
     this.wheels=this.instances(fleet*4+25,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
-    this.lights=this.instances(fleet*10+40,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
+    this.lights=this.instances(fleet*13+40,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
     this.figureStyles=[...residents.keys(),'worker'];
     this.residentModels=this.figureStyles.map(style=>figureParts(style));
     this.crowd=this.residentModels.map(parts=>Object.fromEntries(Object.entries(parts).map(([joint,geometry])=>{
@@ -90,9 +91,9 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.luggage=wardrobeBatches(belongings);this.garments=wardrobeBatches(outerwear);
     this.crowdBatches=[...this.crowd.flatMap(rig=>Object.values(rig)),...this.luggage,...this.garments];const glow=this.radialTexture();
     // ponytail: pooled light decals do not light nearby geometry; use clustered lights only if that becomes necessary.
-    this.lightPools=this.instances(28+fleet*2,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.lightPools.castShadow=false;
-    this.beams=this.instances(fleet,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffe4ad,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.beams.castShadow=false;
-    this.fumes=this.instances(fleet*3,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:.85,depthWrite:false}));this.fumes.castShadow=this.fumes.receiveShadow=false;
+    this.lightPools=this.instances(28+fleet*5,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.lightPools.castShadow=false;
+    this.beams=this.instances(fleet*2,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffe4ad,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.beams.castShadow=false;
+    this.fumes=this.instances(fleet*4,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:.85,depthWrite:false}));this.fumes.castShadow=this.fumes.receiveShadow=false;
     this.particles=this.instances(72,'sphere',new THREE.MeshBasicMaterial({toneMapped:false}));this.particles.castShadow=false;this.effects=Array.from({length:72},()=>({life:0}));this.effectIndex=0;
     this.motion=Array.from({length:fleet},()=>({serial:-1,speed:0,yaw:0,pitch:0,roll:0,wheel:0}));
     this.routeGroup=new THREE.Group();this.scene.add(this.routeGroup);this.routeLines=[];this.showRoutes=true;this.debugRoutes=false;this.shakeLeft=0;
@@ -288,14 +289,27 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       if(step){m.pitch+=(THREE.MathUtils.clamp(acc*.015,-.07,.07)-m.pitch)*Math.min(1,step*7);m.roll+=(THREE.MathUtils.clamp(-turn/step*v.speed*.018,-.08,.08)-m.roll)*Math.min(1,step*6);m.wheel+=v.speed*step/.31;}
       if((m.speed<.2&&v.speed>=.2)||(m.speed>1&&v.speed<.2))this.burst(v.x-v.dx*v.length*.46,v.z-v.dz*v.length*.46,0xe4d5bd,3);m.speed=v.speed;m.yaw=yaw;
       this.carRoot.position.set(v.x,.10+Math.sin(game.time*12+v.id)*Math.min(.025,v.speed*.004),v.z);this.carRoot.rotation.set(v.crashLeft>0?.065:0,yaw,v.crashLeft>0?(v.id%2?-.08:.08):0);this.carRoot.scale.set(1,1,1);this.carRoot.updateMatrix();const base=this.carRoot.matrix;
-      for(const p of (v.order?this.dutyModels:this.models)[v.kind]){const glow=p.role!=='body';let color=p.container&&v.order?.sailing?SAILINGS[v.order.sailing].color:p.color;if(p.role==='headlight')color=night>.2?0xffe8ac:0xe5d5b0;if(p.role==='brake')color=acc<-.3||v.speed<.1?0xff7960:0x9e544f;if(p.role==='indicator')color=(v.turn||v.broken>0||v.crashLeft>0||v.runnerAt!==null)&&Math.sin(game.time*10)>0?0xffc568:0x987861;if(p.role==='siren')color=Math.sin(game.time*12+(p.x<0?0:Math.PI))>0?p.color:0x647888;this.instance(glow?this.lights:p.shape==='cab'?this.cabs:p.shape==='chassis'?this.chassis:this.cars,p.x,p.y+p.z*m.pitch+p.x*m.roll,p.z,p.sx,p.sy,p.sz,color,m.pitch,p.yaw??0,m.roll,base);}
+      const paint=v.kind==='car'?carPaint[v.serial%carPaint.length]:null;
+      const blink=indicator(v,game.time),braking=m.pitch<-.009||v.held||v.speed<.1;
+      for(const p of (v.order?this.dutyModels:this.models)[v.kind]){
+        const glow=p.role!=='body';
+        let color=p.container&&v.order?.sailing?SAILINGS[v.order.sailing].color:p.color;
+        if(paint&&p.color===VEHICLES.car.color)color=paint;
+        if(p.role==='headlight')color=night>.2?0xffedb5:0xe5d5b0;
+        if(p.role==='brake')color=braking?0xff5240:0x9e544f;
+        if(p.role==='indicator')color=blink===2||blink===Math.sign(p.x)?0xffc342:0x987861;
+        if(p.role==='siren')color=Math.sin(game.time*12+(p.x<0?0:Math.PI))>0?p.color:0x647888;
+        this.instance(glow?this.lights:p.shape==='cab'?this.cabs:p.shape==='chassis'?this.chassis:this.cars,p.x,p.y+p.z*m.pitch+p.x*m.roll,p.z,p.sx,p.sy,p.sz,color,m.pitch,p.yaw??0,m.roll,base);
+      }
       for(const side of [-1,1])for(const end of [-1,1]){const x=side*v.width*.49,z=end*v.length*.30,steer=end>0?THREE.MathUtils.clamp(turn*10,-.25,.25):0;this.instance(this.wheels,x,.31,z,.62,.20,.62,0x39404c,m.wheel,steer,Math.PI/2,base);this.instance(this.hubs,x+side*.105,.31,z,.30,.034,.30,0xc9ccbd,m.wheel,steer,Math.PI/2,base);}
       if(v.order?.sailing){
         const bars=SAILINGS[v.order.sailing].mark.length;
         for(let i=0;i<bars;i++)this.instance(this.cars,(i-(bars-1)/2)*.22,2.01,-.8,.095,.03,.45,P.ink,0,0,0,base);
       }
       if(v===tail)for(const side of [-1,1])this.instance(this.lights,side*v.width*.36,.72,-v.length*.51,.30,.18,.11,0xffb36c,0,0,0,base);
-      drawHazards(this,v,game.time,base);
+      // A soft contact shadow stays under the chassis even with dynamic shadows off.
+      this.instance(this.fumes,0,.138,0,v.width*1.95,v.length*1.56,1,0x231e2b,-Math.PI/2,0,0,base);
+      drawHazards(this,v,game.time,base,paint);
       if(night>.05&&VEHICLES[v.kind].emergencyPriority&&!v.emergencyFailed&&!v.crashLeft){
         const flash=Math.sin(game.time*12),side=flash>0?-1:1,color=side<0?0xff493d:0x499dff;
         const radius=1.5+Math.abs(flash);
@@ -310,7 +324,14 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
           this.beaconLight.intensity=night*4.5*Math.abs(flash);
         }
       }
-      if(night>.05)this.instance(this.beams,0,.15,v.length*.5+1.8,v.width*2,5,1,undefined,-Math.PI/2,0,0,base);
+      if(night>.05){
+        const reach=v.held?1.1:2.55+v.speed*.08;
+        for(const side of [-1,1]){
+          if(!v.crashLeft)this.instance(this.beams,side*v.width*.36,.15,v.length*.5+reach*.57,1.9,reach*2.35,1,undefined,-Math.PI/2,0,side*.07,base);
+          if(blink===2||blink===side)this.instance(this.lightPools,side*v.width*.59,.154,-v.length*.46,1.72,2.4,1,0xff9f25,-Math.PI/2,0,0,base);
+        }
+        if(braking)this.instance(this.lightPools,0,.153,-v.length*.5-.31,v.width*2.25,2.8,1,0xff3522,-Math.PI/2,0,0,base);
+      }
     }
     const delivery=Math.min(1,Math.max(0,(game.time-this.lastDelivery)/3.4));
     if(this.map.id==='harbor'){

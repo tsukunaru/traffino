@@ -132,7 +132,7 @@ export function drawRoadSite(view,game) {
   view.person(origin.x+lookout.x,origin.z+lookout.z,-2,game.time,false,angle+2.65);
 }
 
-export function drawHazards(view,v,time,base) {
+export function drawHazards(view,v,time,base,paint) {
   const wreck=v.crashLeft>0, broken=v.broken>0;
   if(!wreck&&!broken&&(v.runnerAt===null||v.s>v.route.exitS))return;
   const box=(batch,x,y,z,w,h,d,color,rz=0)=>view.instance(batch,x,y,z,w,h,d,color,0,0,rz,base);
@@ -145,7 +145,7 @@ export function drawHazards(view,v,time,base) {
   }
   const nose=v.length*.39;
   box(view.cars,0,.87,nose,v.width*.83,.12,.67,wreck?0x755349:iron);
-  view.instance(view.cars,-.04,1.04,nose-.01,v.width*.78,.09,.65,VEHICLES[v.kind].color,
+  view.instance(view.cars,-.04,1.04,nose-.01,v.width*.78,.09,.65,paint??VEHICLES[v.kind].color,
     wreck?-.39:-.72,.05,wreck?.12:0,base);
   for(let i=0;i<3;i++){
     const t=(time*.64+i/3+v.id*.19)%1, size=(.32+.95*t)*Math.sin(t*Math.PI)**.45;

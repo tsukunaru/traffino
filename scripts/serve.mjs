@@ -4,7 +4,7 @@ import { resolve, sep, extname } from 'node:path';
 import { buildGame } from './build.mjs';
 const dev=process.argv.includes('--dev'),port=Number(process.env.PORT||4180),root=resolve('dist');
 if(!process.argv.includes('--no-build'))await buildGame(dev);
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ttf':'font/ttf','.wav':'audio/wav'};
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ttf':'font/ttf','.ogg':'audio/ogg'};
 const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost'),path=url.pathname;

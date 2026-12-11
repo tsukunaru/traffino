@@ -78,8 +78,8 @@ test('a crossing incident keeps the actual pedestrian and does not blame a drive
 test('one siren follows the live dispatch even when another service arrives or a vehicle slot is reused',()=>{
   const g=new Simulation({director:false}),urgent=g.spawn(3,'ambulance',0),other=g.spawn(1,'police',0);
   urgent.emergencyLeft=3;other.emergencyLeft=12;assert.equal(g.urgentVehicle,urgent);
-  const a=new AudioSystem(car=>car.x/100),calls=[];a.paused=false;a.ctx={currentTime:1};a.musicLayers={};a.engines={};
-  a.play=(name,volume,channel,cooldown,pan)=>{if(['ambulance','police','firetruck'].includes(name))calls.push([name,pan]);return true;};
+  const a=new AudioSystem(car=>car.x/100),calls=[];a.paused=false;a.ctx={currentTime:1};a.music=()=>{};
+  a.play=(name,volume,channel,cooldown,pan)=>{if(['ambulance','police','firetruck'].includes(name))calls.push([name,pan]);return .75;};
   a.update(g);a.event('emergency',other);a.update(g);
   assert.deepEqual(calls,[['ambulance',urgent.x/100]]);
   urgent.crashLeft=4;assert.equal(g.urgentVehicle,other);

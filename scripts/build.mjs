@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { mkdir, copyFile, stat, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, copyFile, cp, stat, readFile, writeFile, rm } from 'node:fs/promises';
 import { transformAsync } from '@babel/core';
 import presetEnv from '@babel/preset-env';
 import { resolve } from 'node:path';
@@ -13,6 +13,7 @@ export async function buildGame(dev=false) {
   }
   await Promise.all(['index.html','icon.svg'].map(file=>copyFile(file,'dist/'+file)));
   await mkdir('dist/assets',{recursive:true});
+  await cp('public/assets/audio','dist/assets/audio',{recursive:true});
   for(const name of ['Nunito.ttf','Nunito-OFL.txt','miro-portrait.jpg','district-garden.webp','district-harbor.webp'])await copyFile('public/assets/'+name,'dist/assets/'+name);
   // Older builds left prototype sheets in this generated directory.
   for(const retired of ['junior-vehicles.png','junior-shops.png','traffino-logo.png'])await rm('dist/assets/'+retired,{force:true});

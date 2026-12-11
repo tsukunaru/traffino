@@ -30,6 +30,7 @@ class App {
   async init() {
     const loading=async value=>{document.querySelector('#boot-progress').value=value;document.querySelector('#boot-label').textContent=value+'%';await new Promise(requestAnimationFrame);};
     await loading(12);
+    this.audio.ready=this.audio.prepare();
     await this.platform.init();let storage=null;try{storage=localStorage;}catch{}
     await loading(30);
     if(location.protocol==='traffino:'&&window.traffinoProfile)storage=desktopStorage(window.traffinoProfile,storage);
@@ -44,7 +45,7 @@ class App {
     catch (error) {if(__DEV__)console.error(error);const t=translator(this.language);document.querySelector('#ui').innerHTML=`<section class="fatal"><h1>Traffino</h1><p>${t('webglError')}</p><button id="reload">${t('reload')}</button></section>`;document.querySelector('#reload').onclick=()=>location.reload();return;}
     this.view.onContextLost=()=>this.externalPause('context',true);
     await loading(65);
-    this.ui=new UI(this);this.audio.prepare();this.audio.apply(this.progress.data.settings);this.view.quality(this.progress.data.settings.quality);
+    this.ui=new UI(this);this.audio.apply(this.progress.data.settings);this.view.quality(this.progress.data.settings.quality);
     this.demo=this.makeDemo();
     this.view.bind(this.demo);this.view.render(this.demo,0,this.viewSettings());
     await loading(85);
@@ -66,8 +67,10 @@ class App {
   viewSettings() {this.presentation??={};Object.assign(this.presentation,this.progress.data.settings);this.presentation.selectedCosmetic=this.progress.data.selectedCosmetic;return this.presentation;}
   syncActivity() {
     const active=this.screen==='gameplay'&&!this.pause.paused&&this.game?.running;
-    this.platform?.gameplay(Boolean(active));this.audio.pause(!active,[...this.pause.reasons].some(r=>r!=='screen'));if(!active)this.input.clear();this.accumulator=0;
-    if(this.screen==='menu')this.audio.menu();
+    this.platform?.gameplay(Boolean(active));
+    const menu=['menu','settings','brief','story','collection','challenges','progress','dispatch','postView'].includes(this.screen);
+    this.audio.pause(!active,[...this.pause.reasons].some(r=>r!=='screen'),menu);
+    if(!active)this.input.clear();this.accumulator=0;
   }
   show(screen) {
     if(screen==='brief')this.dialogueTopic=null;
@@ -160,7 +163,9 @@ class App {
     finally{this.transitioning=false;this.ui.render();}
   }
   action(name,value='',button) {
-    if(this.transitioning)return;this.audio.unlock();if(name!=='toggle'&&name!=='pedestrian')this.audio.ui(name);
+    if(this.transitioning)return;this.audio.unlock();
+    if(name==='audition'&&this.screen==='settings'){this.audio.audition(value,button);return;}
+    if(name!=='toggle'&&name!=='pedestrian')this.audio.ui(name);
     const t=this.ui.t;
     if(name==='retrySave'){if(this.progress.save())this.ui.render();return;}
     if(name==='toggle'||name==='pedestrian'||name==='detour') {if(this.screen==='gameplay'&&!this.pause.paused)this.input.push(name,Number(value));return;}

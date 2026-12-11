@@ -1,5 +1,13 @@
 import { TURNS } from './config.js';
 
+// Local +X is the driver's left when the vehicle points along +Z.
+export function indicator(car,time){
+  if((time*1.25+car.id*.37)%1>=.5)return 0;
+  if(car.broken>0||car.crashLeft>0||car.runnerAt!=null&&car.s<car.route.exitS)return 2;
+  if(!car.turn||car.s>=car.route.exitS)return 0;
+  return car.turn===1?1:-1;
+}
+
 export function rotate(x, z, direction, result = {}) {
   for (let i = 0; i < direction; i++) {const oldX=x;x=-z;z=oldX;}
   result.x=x;result.z=z;return result;

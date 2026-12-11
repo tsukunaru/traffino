@@ -1,3 +1,4 @@
+import { MOTORS, AMBIENCE, EFFECTS } from '../src/sound.js';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -14,7 +15,7 @@ const desktop=process.env.TRAFFINO_TEST_EXE,hardware=process.argv.includes('--gp
 const native=hardware||process.argv.includes('--native');
 const renderEnvironment=native?'Chromium / ANGLE D3D11 requested':'Chromium / SwiftShader requested';
 if (!desktop) await buildGame(!production);await mkdir('artifacts',{recursive:true});
-const root=resolve('dist'),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
+const root=resolve('dist'),mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.ogg':'audio/ogg'};
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;if(path==='/sdk.js'){res.writeHead(200,{'content-type':'text/javascript'});res.end('/* local fallback */');return;}if(path==='/favicon.ico'){res.writeHead(204);res.end();return;}const file=resolve(root,'.'+(path==='/'?'/index.html':decodeURIComponent(path)));if(!file.startsWith(root+sep))throw Error('path');res.writeHead(200,{'content-type':mime[extname(file)]??'text/plain','cache-control':'no-store'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
 if (!desktop) await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=desktop?null:`http://127.0.0.1:${server.address().port}/`,profile=await mkdtemp(join(tmpdir(),'traffino-qa-'));
@@ -24,8 +25,8 @@ try {
   let endpoint;
   for(let i=0;i<100;i++){try{const port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];const pages=await fetch(`http://127.0.0.1:${port}/json/list`).then(r=>r.json());endpoint=pages.find(p=>p.type==='page')?.webSocketDebuggerUrl;if(endpoint)break;}catch{}await sleep(100);}
   assert.ok(endpoint,'Chrome debugging endpoint');socket=new WebSocket(endpoint);await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true});});
-  let id=0;const pending=new Map();
-  socket.addEventListener('message',({data})=>{const m=JSON.parse(data);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')errors.push(m.params.args.map(a=>a.value??a.description).join(' '));if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}});
+  let id=0;const pending=new Map(),assets=new Set();
+  socket.addEventListener('message',({data})=>{const m=JSON.parse(data);if(m.method==='Network.responseReceived'&&m.params.response.status===200)assets.add(m.params.response.url);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')errors.push(m.params.args.map(a=>a.value??a.description).join(' '));if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}});
   cdp=(method,params={})=>new Promise((resolve,reject)=>{const request=++id;pending.set(request,{resolve,reject,timer:setTimeout(()=>{pending.delete(request);reject(Error('CDP timeout: '+method));},method==='Page.captureScreenshot'?60000:20000)});socket.send(JSON.stringify({id:request,method,params}));});
   evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
   const wait=async expression=>{for(let i=0;i<(desktop?650:180);i++){if(await evaluate(`Boolean(${expression})`))return;await sleep(60);}throw Error('Timeout: '+expression);};
@@ -42,15 +43,56 @@ try {
   const shot=async(name,format='png')=>{const image=await cdp('Page.captureScreenshot',{format,...(format==='webp'?{quality:91}:{})});await writeFile('artifacts/'+name+'.'+format,Buffer.from(image.data,'base64'));};
   const viewport=async(w,h)=>{await cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:w<h});await sleep(120);await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))');};
   const check=(name,value)=>{assert.ok(value,name);checks.push(name);};
+  const startRecording=()=>evaluate(`(()=>{const audio=__traffino.audio,out=audio.ctx.createMediaStreamDestination();audio.output.connect(out);
+      const rec=new MediaRecorder(out.stream,{mimeType:'audio/webm;codecs=opus'}),chunks=[];
+      rec.ondataavailable=e=>chunks.push(e.data);
+      window.endRadioClip=()=>new Promise(resolve=>{rec.onstop=()=>{audio.output.disconnect(out);out.stream.getTracks().forEach(t=>t.stop());
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(new Blob(chunks,{type:rec.mimeType}));};rec.stop();});
+      rec.start();})()`);
+  const finishRecording=async name=>{
+    const clip=await evaluate('endRadioClip().then(data=>window.radioClip=data)');
+    await writeFile('artifacts/'+name+'.webm',Buffer.from(clip.split(',')[1],'base64'));
+    const levels=await evaluate(`(async()=>{
+      const buffer=await __traffino.audio.ctx.decodeAudioData(await (await fetch(window.radioClip)).arrayBuffer());
+      const left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+      let peak=0,difference=0;
+      for(let i=0;i<left.length;i++){
+        peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
+        difference+=Math.abs(left[i]-right[i]);
+      }
+      return {duration:buffer.duration,peak,difference:difference/left.length};
+    })()`);
+    check('stereo recording has signal on distinct channels and headroom',levels.duration>1&&levels.peak>.001&&levels.peak<1&&levels.difference>.00001);
+    console.log('Recorded',name,levels);
+  };
   await cdp('Page.enable');await cdp('Runtime.enable');
   if (desktop) {
+    await cdp('Network.enable');
     await cdp('Page.bringToFront');
     await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
     await wait('document.querySelector(".hero")');
     check('standalone origin', await evaluate('location.href==="traffino://game/"'));
-    check('local assets only', await evaluate('performance.getEntriesByType("resource").every(r=>r.name.startsWith("traffino:")||r.name.startsWith("data:"))'));
+    await cdp('Page.reload');await wait('document.querySelector(".hero")&&document.readyState==="complete"');
+    check('local assets only',assets.has('traffino://game/game.js')&&[...assets].every(url=>url.startsWith('traffino://game/')||url.startsWith('data:')));
     await shot('steam-menu');
+    // Observe the actual packaged Web Audio output without a debug build.
+    await evaluate(`(()=>{
+      const create=AudioContext.prototype.createDynamicsCompressor;
+      AudioContext.prototype.createDynamicsCompressor=function(){
+        const limiter=create.call(this),meter=this.createAnalyser();
+        limiter.connect(meter);
+        window.outputPeak=()=>{const p=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(p);return Math.max(...p.map(Math.abs));};
+        return limiter;
+      };
+    })()`);
     await click('[data-action="settings"]');
+    await sleep(1600);await wait('window.outputPeak?.()>.0001');
+    check('local music reaches the packaged output',assets.has('traffino://game/assets/audio/menu.ogg'));
+    await evaluate(`(()=>{const input=document.querySelector('[data-setting="music"]');window.previousMusic=input.value;input.value=0;input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await sleep(650);check('muting music isolates preview in settings',await evaluate('outputPeak()<.0001'));
+    await click('[data-action="audition"][data-value="firetruck"]');await wait('outputPeak()>.001');
+    check('packaged fire engine preview plays locally',assets.has('traffino://game/assets/audio/firetruck.ogg'));
+    await evaluate(`(()=>{const input=document.querySelector('[data-setting="music"]');input.value=previousMusic;input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await evaluate(`(()=>{const e=document.querySelector('[data-setting="language"]');e.value='ru';e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await click('[data-action="back"]');
     await click('[data-action="continue"]'); await wait('document.querySelector(".mentor-print img")?.naturalWidth===640');
@@ -162,7 +204,92 @@ try {
   await viewport(1280,720);await cdp('Page.navigate',{url});await wait('document.querySelector(".hero")');
   check('ready once with interactive menu',await evaluate('__sdkQA.ready===1'));
   check('station sign and Cyrillic font loaded',await evaluate('document.querySelector(".street-sign").textContent==="Traffino"&&document.fonts.check("900 24px Nunito")'));
-  if(hardware){
+  if(process.argv.includes('--audio')){
+    await click('[data-action="settings"]');
+    await evaluate('__traffino.audio.ready.then(()=>true)');
+    const summary=await evaluate(`(()=>{
+      const a=window.mix=__traffino.audio;
+      const stats=[];
+      for(const [name,buffer] of a.cache){
+        let peak=0,seam=0;
+        for(let c=0;c<buffer.numberOfChannels;c++){
+          const pcm=buffer.getChannelData(c);
+          for(const x of pcm)peak=Math.max(peak,Math.abs(x));
+          seam=Math.max(seam,Math.abs(pcm.at(-1)-pcm[0]));
+        }
+        stats.push({name,peak,seam,duration:buffer.duration});
+      }
+      return stats;
+    })()`);
+    check('every short recording decodes, with signal and headroom',summary.length===EFFECTS.length+AMBIENCE.length+MOTORS.length&&summary.every(f=>f.peak>.001&&f.peak<1));
+    check('loop joins remain quiet',summary.filter(f=>AMBIENCE.includes(f.name)||MOTORS.includes(f.name)).every(f=>f.seam<.065));
+    await writeFile('artifacts/sound-levels.json',JSON.stringify(summary,null,2));
+    await evaluate('document.querySelector(".debug-panel").hidden=true');await shot('mixer','webp');await viewport(390,844);
+    check('sound settings fit at narrow widths',await evaluate('document.querySelector(".mixer").scrollWidth<=document.querySelector(".mixer").clientWidth'));
+    await viewport(1280,720);
+    await wait('mix.tracks.menu.media.currentTime>.4');
+    const meter=await evaluate(`(()=>{
+      const meter=window.meter=mix.ctx.createAnalyser();
+      mix.output.connect(meter);
+      window.peak=()=>{const p=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(p);return Math.max(...p.map(Math.abs));};
+      return true;
+    })()`);
+    await wait('peak()>.0001');
+    check('streamed music reaches the output',meter);
+    await click('[data-action="audition"][data-value="ambulance"]');
+    check('test sound uses the recorded ambulance',await evaluate('mix.preview.buffer===mix.cache.get("ambulance")'));
+    await click('[data-action="back"]');
+    await startRecording();
+    await sleep(3500);
+    await click('[data-action="continue"]');await enterShift();
+    await wait('mix.tracks.day.media.currentTime>.5');
+    await click('#road-0');
+    await wait('__traffino.game.stats.passed>0');await click('#road-0');
+    await evaluate(`(()=>{const g=__traffino.game;g.director=false;g.tutorial=4;g.clearTraffic();g.spawn(3,'taxi',0);g.spawn(0,'bus',0);})()`);
+    await sleep(3700);await click('#road-3');await sleep(1800);
+    await evaluate(`(()=>{const g=__traffino.game;g.spawn(1,'ambulance',0);})()`);
+    await wait('mix.sirenCar?.kind==="ambulance"');
+    await sleep(1600);await click('#road-1');await sleep(3200);
+    await finishRecording('audio-preview');
+    await click('[data-action="pause"]');await sleep(800);
+    check('pause silences street, songs and alerts',await evaluate('peak()<.0001&&mix.currentTrack.media.paused'));
+    await click('[data-action="resume"]');
+    await evaluate('__traffino.progress.data.story.fill(1);__traffino.start("rush")');await wait('mix.tracks.rush?.media.currentTime>.5');
+    await evaluate('__traffino.start("nightRun")');await wait('mix.tracks.evening?.media.currentTime>.5');
+    check('night sounds replace foreground street noise',await evaluate('mix.loops.night.target>mix.loops.city.target'));
+    check('all four music files play from game assets',await evaluate('Object.values(mix.tracks).every(t=>t.media.duration>120&&t.media.currentSrc.startsWith(location.origin))'));
+    // Stress the real mix without sending a full-volume burst to the listener.
+    const loud=await evaluate(`(async()=>{
+      const a=mix,mute=a.ctx.createGain();mute.gain.value=0;
+      a.output.disconnect(a.ctx.destination);meter.connect(mute);mute.connect(a.ctx.destination);
+      a.apply({master:1,traffic:1,dispatchVolume:1,sfx:1,music:1});
+      await new Promise(r=>setTimeout(r,350));
+      a.event('collision',{direction:3});a.event('reckless',{direction:1});
+      a.event('reward');a.event('jam',{direction:2});a.event('cargo',{direction:0});
+      a.play('firetruck',.30,'Dispatch',0,.35);a.play('heavy',.36,'Traffic',0,-.4);
+      let maximum=0;
+      for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,15));maximum=Math.max(maximum,peak());}
+      return maximum;
+    })()`);
+    console.log('Full volume peak',loud);
+    check('simultaneous alerts, traffic and collision keep headroom at full volume',loud>.03&&loud<1);
+    await evaluate('mix.apply({...mix.settings,master:0})');await sleep(850);
+    check('master mute silences every channel',await evaluate('peak()<.0001'));
+    await evaluate(`(()=>{
+      const a=__traffino,g=a.game;
+      g.director=false;g.clearTraffic();g.orders=[];
+      g.spawn(0,'taxi',1);for(let i=0;i<116;i++)g.tick();
+      g.spawn(0,'ambulance',0);for(let i=0;i<110;i++)g.tick();
+      g.spawn(0,'bus',0);for(let i=0;i<220;i++)g.tick();
+      // The accelerated setup skipped the normal rendering of the spawn particles.
+      for(const effect of a.view.effects)effect.life=0;
+      a.show('paused');a.show('photo');a.photoSetting('subject',5);a.photoSetting('zoom',5);
+    })()`);
+    await wait('Math.abs(__traffino.view.currentZoom-5)<.01');
+    await click('[data-action="hidePhoto"]');await shot('night-traffic','webp');
+    check('stopped traffic has paired headlamps and pools of red light',await evaluate('__traffino.view.beams.count===6&&__traffino.game.vehicles.filter(v=>v.active&&v.held).length===3'));
+    check('no runtime errors',!errors.length);console.log('Audio PASS:',checks);
+  }else if(hardware){
     await wait('window.__traffino');await viewport(1920,1080);
     await evaluate(`(()=>{const a=__traffino;a.progress.data.story[0]=1;a.progress.data.map='harbor';a.start('endless');const g=a.game;g.invulnerable=true;g.densityScale=2.3;g.elapsed=${BALANCE.dayDuration}*.68;g.waitingPeople.fill(7);
       for(const d of g.directions)for(let n=0;n<4;n++){const car=g.spawn(d,['car','van','bus','taxi'][n],0);if(car)car.s=20-n*4.8;}
@@ -194,29 +321,12 @@ try {
       await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
     };
     await crewPhoto('responder-ambulance');
-    await evaluate(`(()=>{const audio=__traffino.audio,out=audio.ctx.createMediaStreamDestination();audio.master.connect(out);
-      const rec=new MediaRecorder(out.stream,{mimeType:'audio/webm;codecs=opus'}),chunks=[];
-      rec.ondataavailable=e=>chunks.push(e.data);
-      window.endRadioClip=()=>new Promise(resolve=>{rec.onstop=()=>{audio.master.disconnect(out);out.stream.getTracks().forEach(t=>t.stop());
-        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(new Blob(chunks,{type:rec.mimeType}));};rec.stop();});
-      rec.start();})()`);
+    await startRecording();
     await click('#road-3');await wait('document.querySelector(".crew-call span").textContent.includes("На перекрёстке")');
     check('opening the approach removes its marker once the ambulance enters',await evaluate('!document.querySelector(".road-control.is-priority")'));
     await wait('document.querySelector("#road-1.is-priority")&&__traffino.audio.sirenCar?.kind==="firetruck"');
     check('HUD and siren hand off together to the east fire engine',await evaluate('document.querySelector(".crew-call span").textContent.includes("Восток")&&__traffino.game.stats.emergencyPassed===1'));
-    await sleep(900);const clip=await evaluate('endRadioClip().then(data=>window.radioClip=data)');
-    await writeFile('artifacts/responder-radio.webm',Buffer.from(clip.split(',')[1],'base64'));
-    const levels=await evaluate(`(async()=>{
-      const buffer=await __traffino.audio.ctx.decodeAudioData(await (await fetch(window.radioClip)).arrayBuffer());
-      const left=buffer.getChannelData(0),right=buffer.getChannelData(1);
-      let peak=0,difference=0;
-      for(let i=0;i<left.length;i++){
-        peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
-        difference+=Math.abs(left[i]-right[i]);
-      }
-      return {duration:buffer.duration,peak,difference:difference/left.length};
-    })()`);
-    check('stereo recording has signal on distinct channels and headroom',levels.duration>1&&levels.peak>.001&&levels.peak<1&&levels.difference>.00001);
+    await sleep(900);await finishRecording('responder-radio');
     await crewPhoto('responder-firetruck');
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
     await evaluate('window.solveDuty='+`(${playBot.toString()})`+';__traffino.progress.data.story.fill(1)');

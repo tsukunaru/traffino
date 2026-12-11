@@ -27,11 +27,17 @@ export class CityView {
     this.windowMaterial=new THREE.MeshStandardMaterial({color:0x665363,roughness:.55,emissive:0xffc777,emissiveIntensity:0});this.lampMaterial=new THREE.MeshStandardMaterial({color:P.cream,emissive:0xffce84,emissiveIntensity:0});
     this.quietWindowMaterial=this.windowMaterial.clone();
     this.crossingLampMaterial=new THREE.MeshStandardMaterial({color:0xe9a839,emissive:0xffae33,emissiveIntensity:0});
+    this.redSignal=new THREE.MeshStandardMaterial({color:0xe58972,emissive:0xff604f});
+    this.greenSignal=new THREE.MeshStandardMaterial({color:0x9cdda2,emissive:0x61ff99});
     this.shopWindowMaterial=new THREE.MeshStandardMaterial({color:0x54899a,roughness:.4,emissive:0xffc983,emissiveIntensity:0});
     this.simpleBox=new THREE.BoxGeometry(1,1,1);
     this.hemi=new THREE.HemisphereLight(0xffecd6,0x988bb1,2.1);this.scene.add(this.hemi);
     this.sun=new THREE.DirectionalLight(0xffdfa7,2.6);this.sun.castShadow=true;this.sun.shadow.mapSize.set(1024,1024);Object.assign(this.sun.shadow.camera,{left:-39,right:39,top:39,bottom:-39,near:1,far:140});this.sun.shadow.bias=-.0003;this.sun.shadow.normalBias=.08;this.sun.shadow.radius=3;this.scene.add(this.sun);
     this.fill=new THREE.DirectionalLight(0xa9d8ed,.55);this.fill.position.set(25,18,-20);this.scene.add(this.fill);
+    this.beaconLight=new THREE.PointLight(0xffffff,0,6);
+    this.postLight=new THREE.PointLight(0xffd294,0,8);
+    this.postLight.position.set(OFFICER_POST.x-.9,5.25,OFFICER_POST.z-1.6);
+    this.scene.add(this.beaconLight,this.postLight);
     this.figureMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76});
     this.figureMaterial.onBeforeCompile=shader=>{
       shader.vertexShader=`attribute float fabric;
@@ -63,7 +69,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     const fleet=B.capacity+2; // The highway adds two wrecks outside the traffic pool.
     this.chassis=this.instances(fleet,'chassis');
     this.models=Object.fromEntries(Object.keys(VEHICLES).map(kind=>[kind,vehicleParts(kind)]));
-    this.dutyModels=Object.fromEntries(['truck','schoolbus'].map(kind=>[kind,vehicleParts(kind,true)]));
+    this.dutyModels={...this.models,truck:vehicleParts('truck',true),schoolbus:vehicleParts('schoolbus',true)};
     this.cars=this.instances(fleet*55,'box');this.cabs=this.instances(fleet,'cab');
     // Cones and the recovery truck share the wheel batch; the school bell uses one hub.
     this.wheels=this.instances(fleet*4+25,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
@@ -84,7 +90,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.luggage=wardrobeBatches(belongings);this.garments=wardrobeBatches(outerwear);
     this.crowdBatches=[...this.crowd.flatMap(rig=>Object.values(rig)),...this.luggage,...this.garments];const glow=this.radialTexture();
     // ponytail: pooled light decals do not light nearby geometry; use clustered lights only if that becomes necessary.
-    this.lightPools=this.instances(28,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffd386,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.lightPools.castShadow=false;
+    this.lightPools=this.instances(28+fleet*2,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.lightPools.castShadow=false;
     this.beams=this.instances(fleet,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffe4ad,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.beams.castShadow=false;
     this.fumes=this.instances(fleet*3,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:.85,depthWrite:false}));this.fumes.castShadow=this.fumes.receiveShadow=false;
     this.particles=this.instances(72,'sphere',new THREE.MeshBasicMaterial({toneMapped:false}));this.particles.castShadow=false;this.effects=Array.from({length:72},()=>({life:0}));this.effectIndex=0;
@@ -210,7 +216,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     if(name==='danger'){this.heroState=data.active?'danger':'relief';this.heroUntil=now+.8;}
     if(name==='collision'){this.impact=data;this.heroState='collision';this.heroUntil=now+1.2;this.burst(data.x,data.z,0xffdc9a,16);}
     if(name==='highFlow'&&now>(this.lastCelebration??-10)+5){this.lastCelebration=now;this.heroState='celebrate';this.heroUntil=now+1.1;this.burst(5.25,5.65,0xffda75,9);}
-    if(name==='orderDelivered'||name==='classArrived')this.lastDelivery=now;
+    if(name==='classArrived'||name==='orderDelivered'&&!VEHICLES[data.kind].emergencyPriority)this.lastDelivery=now;
     if(name==='emergency')this.burst(data.x,data.z,0xbadfec,10);
     if(name==='pedestriansStarted'){const p=rotate(0,-this.map.entry-.8,data.direction);this.burst(p.x,p.z,0xa4d7bc,6);}
     if(name==='pedestrianPassed')this.burst(data.x,data.z,0xb3ddb0,3);
@@ -262,12 +268,15 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.windowMaterial.emissiveIntensity=night*1.5;this.lampMaterial.emissiveIntensity=night*2.1;this.lightPools.material.opacity=night*(this.qualityLevel==='low'?.23:.40);this.beams.material.opacity=night*.24;
     this.quietWindowMaterial.emissiveIntensity=night*.16;this.shopWindowMaterial.emissiveIntensity=night*.75;const neon=night*(.94+.06*Math.sin(game.time*3));this.neonHalo.material.opacity=neon*.29;this.neonHalo.visible=this.qualityLevel!=='low'&&this.map.id!=='highway';for(const sign of this.neonSigns)sign.material.color.setScalar(.83+neon*.42);
     for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.beams,this.lightPools,this.fumes,this.particles])mesh.count=0;
-    for(const pos of this.lampPositions)this.instance(this.lightPools,pos.x,.232,pos.z,5.7,6.8,1,undefined,-Math.PI/2);
+    for(const pos of this.lampPositions)this.instance(this.lightPools,pos.x,.232,pos.z,5.7,6.8,1,0xffd386,-Math.PI/2);
     if(night>.05&&!game.highway)for(const direction of game.directions){
       const crossing=rotate(0,-this.map.entry-.8,direction);
       this.instance(this.lightPools,crossing.x,.226,crossing.z,4,7,1,0xffdfa5,-Math.PI/2,0,-direction*Math.PI/2);
     }
     const h=game.highway;
+    const priorityCrew=night>.05&&this.qualityLevel!=='low'?game.urgentVehicle:null;
+    this.postLight.intensity=night*13;
+    this.beaconLight.intensity=0;
     let tail=null;
     if(h&&(h.phase==='draining'||h.requested!==null&&!game.signals[h.requested])){
       for(const car of game.vehicles)if(insideWorkZone(car)&&(!tail||car.s-car.length/2<tail.s-tail.length/2))tail=car;
@@ -287,6 +296,20 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       }
       if(v===tail)for(const side of [-1,1])this.instance(this.lights,side*v.width*.36,.72,-v.length*.51,.30,.18,.11,0xffb36c,0,0,0,base);
       drawHazards(this,v,game.time,base);
+      if(night>.05&&VEHICLES[v.kind].emergencyPriority&&!v.emergencyFailed&&!v.crashLeft){
+        const flash=Math.sin(game.time*12),side=flash>0?-1:1,color=side<0?0xff493d:0x499dff;
+        const radius=1.5+Math.abs(flash);
+        this.instance(this.lightPools,side*1.35,.145,.2,6,7,1,color,-Math.PI/2,0,0,base);
+        const lens=this.projected.set(side*v.width*.236,v.kind==='police'?1.61:1.70,v.kind==='police'?0:v.length*.24).applyMatrix4(base);
+        const facing=this.camera.rotation;
+        this.instance(this.lightPools,lens.x,lens.y,lens.z,radius,radius,1,color,facing.x,facing.y,facing.z);
+        if(v===priorityCrew){
+          this.beaconLight.position.copy(lens);
+          this.beaconLight.position.y+=.50;
+          this.beaconLight.color.setHex(color);
+          this.beaconLight.intensity=night*4.5*Math.abs(flash);
+        }
+      }
       if(night>.05)this.instance(this.beams,0,.15,v.length*.5+1.8,v.width*2,5,1,undefined,-Math.PI/2,0,0,base);
     }
     const delivery=Math.min(1,Math.max(0,(game.time-this.lastDelivery)/3.4));
@@ -339,10 +362,11 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     for(const p of this.effects)if(p.life>0){p.life=Math.max(0,p.life-step);p.x+=p.vx*step;p.z+=p.vz*step;p.y+=p.vy*step;p.vy-=3.8*step;const size=p.size*Math.min(1,p.life*5);this.instance(this.particles,p.x,Math.max(.25,p.y),p.z,size,size,size,p.color);}
     for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.beams,this.lightPools,this.fumes,this.particles]){if(!mesh.count)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.flex)mesh.geometry.attributes.flex.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
     if(this.debugMarkers)this.debugMarkers.visible=this.debugRoutes;for(const line of this.routeLines)line.visible=this.debugRoutes;if(this.showRoutes&&!this.debugRoutes&&!reviewing)for(const lane of game.lanes){const lead=lane.find(v=>v.active&&!v.committed);if(lead)this.routeLines[lead.route.id].visible=true;}
+    this.redSignal.emissiveIntensity=this.greenSignal.emissiveIntensity=.08+night*.82;
     this.signs.forEach(({red,green,line},d)=>{
       const open=game.signals[d];
-      red.material=this.material(open?0x503d3c:0xe58972);
-      green.material=this.material(open?0x9cdda2:0x354c48);
+      red.material=open?this.material(0x503d3c):this.redSignal;
+      green.material=open?this.greenSignal:this.material(0x354c48);
       line.material=open?green.material:red.material;
     });
     if(this.lastUniform!==settings.selectedCosmetic){this.lastUniform=settings.selectedCosmetic;paintUniform(this.officerParts,COSMETICS.find(c=>c.id===this.lastUniform)?.color??0x32675f);}
@@ -375,8 +399,8 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       else if(game.stats.pupils===3){const [x,z]=SCHOOL_PATH.at(-1);this.streetTarget.set(x,0,z);}
       else game.queuePoint(0,0,this.streetTarget);
     }
-    const target=this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.photoSubject==='quay'?this.quayTarget:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
-    const street=this.photoSubject==='street', distance=street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
+    const target=this.photoSubject==='crewFocus'?game.urgentVehicle:this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.photoSubject==='quay'?this.quayTarget:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
+    const street=this.photoSubject==='street'||this.photoSubject==='crewFocus', distance=street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
     this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,this.photoSubject?(street?6.9:this.photoSubject==='quay'?14:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,this.photoSubject==='officer'?1.78:street?1.28:this.photoSubject==='quay'?2.4:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
   }
 }

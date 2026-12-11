@@ -1,6 +1,6 @@
-import { MUSIC_STATES, musicSamples, soundSamples, engineSamples } from './sound.js';
+import { MUSIC_STATES, SIREN_SECONDS, musicSamples, soundSamples, engineSamples } from './sound.js';
 export class AudioSystem {
-  constructor() {this.ctx=null;this.settings={master:.65,music:.35,sfx:.7};this.paused=true;this.suspended=false;this.musicState='Calm';this.voices=0;this.variant=0;this.cooldowns={};this.cache=new Map();this.lastFlow=1;this.nextAmbience=0;this.nextSiren=0;this.lastSpeed=0;}
+  constructor(panAt) {this.panAt=panAt;this.ctx=null;this.settings={master:.65,music:.35,sfx:.7};this.paused=true;this.suspended=false;this.musicState='Calm';this.voices=0;this.variant=0;this.cooldowns={};this.cache=new Map();this.lastFlow=1;this.nextAmbience=0;this.nextSiren=0;this.sirenEnds=0;this.lastSpeed=0;}
   prepare() {this.musicPCM??=Object.fromEntries(MUSIC_STATES.map(s=>[s,musicSamples(s)]));}
   buffer(samples) {const b=this.ctx.createBuffer(1,samples.length,22050);b.getChannelData(0).set(samples);return b;}
   loop(samples,channel) {const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=this.buffer(samples);source.loop=true;gain.gain.value=0;source.connect(gain);gain.connect(this.channels[channel]);if(this.pendingLoops)this.pendingLoops.push(source);else source.start();return {source,gain};}
@@ -11,32 +11,36 @@ export class AudioSystem {
     }catch{}
   }
   createMusic() {this.prepare();this.musicLayers={};this.pendingLoops=[];for(const state of MUSIC_STATES)this.musicLayers[state]=this.loop(this.musicPCM[state],'Music').gain;const start=this.ctx.currentTime+.03;for(const source of this.pendingLoops)source.start(start);this.pendingLoops=null;this.musicPCM=null;this.activeMusic='';}
-  apply(settings) {this.settings=settings;if(!this.ctx)return;const t=this.ctx.currentTime;this.master.gain.setTargetAtTime(settings.master,t,.04);for(const [name,g] of Object.entries(this.channels))g.gain.setTargetAtTime(this.paused&&name!=='UI'?0:name==='Music'?settings.music:settings.sfx,t,.035);}
+  apply(settings) {this.settings=settings;if(!this.ctx)return;const t=this.ctx.currentTime;this.master.gain.setTargetAtTime(settings.master,t,.04);this.channels.Ambience.gain.cancelScheduledValues?.(t);for(const [name,g] of Object.entries(this.channels))g.gain.setTargetAtTime(this.paused&&name!=='UI'?0:name==='Music'?settings.music:settings.sfx,t,.035);}
   pause(value,suspend=value) {this.paused=value;this.suspended=suspend;if(!this.ctx)return;this.apply(this.settings);if(suspend)void this.ctx.suspend().catch(()=>{});else void this.ctx.resume().catch(()=>{});}
   menu() {if(!this.ctx||this.suspended)return;const t=this.ctx.currentTime;this.channels.Music.gain.setTargetAtTime(this.settings.music,t,.15);for(const [state,gain] of Object.entries(this.musicLayers))gain.gain.setTargetAtTime(state==='Calm'?.28:0,t,.65);this.activeMusic='Calm';}
-  play(name,volume=.25,channel='SFX',cooldown=.07,pan=0) {
-    if(!this.ctx||this.suspended||(this.paused&&channel!=='UI')||this.voices>=(channel==='UI'?14:10))return;
+  play(name,volume=.25,channel='SFX',cooldown=.07,pan=0,limit=channel==='UI'?14:10) {
+    if(!this.ctx||this.suspended||(this.paused&&channel!=='UI')||this.voices>=limit)return;
     const t=this.ctx.currentTime;if(t<(this.cooldowns[name]??-1))return;this.cooldowns[name]=t+cooldown;
     const variant=this.variant++%3,key=name+variant;if(!this.cache.has(key))this.cache.set(key,this.buffer(soundSamples(name,variant)));
     const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();source.buffer=this.cache.get(key);gain.gain.value=volume;source.connect(gain);
     let panner=null;if(this.ctx.createStereoPanner){panner=this.ctx.createStereoPanner();panner.pan.value=Math.max(-.55,Math.min(.55,pan));gain.connect(panner);panner.connect(this.channels[channel]);}else gain.connect(this.channels[channel]);
-    this.voices++;source.onended=()=>{this.voices--;source.disconnect();gain.disconnect();panner?.disconnect();};source.start();
+    this.voices++;source.onended=()=>{this.voices--;source.disconnect();gain.disconnect();panner?.disconnect();};source.start();return true;
+  }
+  pan(data) {
+    if(this.panAt&&Number.isFinite(data.x)&&Number.isFinite(data.z))return this.panAt(data);
+    return data.direction===1?.4:data.direction===3?-.4:0;
   }
   event(name,data={}) {
-    const side=data.direction===1?.4:data.direction===3?-.4:0;
-    if(name==='directionOpened')this.play('go',.48,'UI',.035,side);
-    if(name==='directionClosed')this.play('stop',.44,'UI',.035,side);
+    const side=()=>this.pan(data);
+    if(name==='directionOpened')this.play('go',.48,'UI',.035,side());
+    if(name==='directionClosed')this.play('stop',.44,'UI',.035,side());
     if(name==='collision')this.play('crash',.60,'UI',.2);
-    if(name==='emergency')this.play(data.kind??'ambulance',.27,'Traffic',1,side);
     if(name==='reckless'){
-      this.play('whistle',.31,'UI',.65,side);
+      this.play('whistle',.31,'UI',.65,side());
       const gain=this.channels?.Ambience.gain;
       if(gain&&this.ctx&&!this.paused){const t=this.ctx.currentTime;gain.setTargetAtTime(this.settings.sfx*.58,t,.025);gain.setTargetAtTime(this.settings.sfx,t+.38,.14);}
     }
-    if(name==='bell'||name==='cargo')this.play(name,.30,'SFX',.5,side);
-    if(name==='jam'||name==='emergencyFailed')this.play('warning',.31,'UI',1.8,side);
-    if(name==='danger')this.play(data.active?'warning':'near',data.active?.16:.09,'SFX',2.5,side);
-    if(name==='pedestriansStarted')this.play('confirm',.18,'SFX',.3,side);
+    if(name==='bell'||name==='cargo')this.play(name,.30,'SFX',.5,side());
+    if(name==='crewClear')this.play('confirm',.21,'SFX',.15,side());
+    if(name==='jam'||name==='emergencyFailed')this.play('warning',.31,'UI',1.8,side());
+    if(name==='danger')this.play(data.active?'warning':'near',data.active?.16:.09,'SFX',2.5,side());
+    if(name==='pedestriansStarted')this.play('confirm',.18,'SFX',.3,side());
     if(name==='highFlow')this.play('flow',.16,'SFX',5);
     if(name==='eventEnded')this.play('mission',.3,'SFX',1);
     if(name==='jamResolved'||name==='detourSet')this.play('confirm',.24,'SFX',1);
@@ -55,7 +59,12 @@ export class AudioSystem {
     if(this.lastSpeed<.4&&speed>1.2)this.play('start',.15,'Traffic',1);if(this.lastSpeed>1.5&&speed<.5)this.play('brake',.13,'Traffic',1);this.lastSpeed=speed;
     if(turning)this.play('tick',.065,'Traffic',.58);
     const emergency=game.urgentVehicle;
-    if(emergency&&t>this.nextSiren){this.nextSiren=t+2.7;this.play(emergency.kind,.22,'Traffic',2,emergency.direction===1?.4:emergency.direction===3?-.4:0);}
+    if(!emergency)this.sirenCar=null;
+    else if(t>=this.sirenEnds&&(emergency!==this.sirenCar||emergency.serial!==this.sirenSerial||t>=this.nextSiren)){
+      if(this.play(emergency.kind,.24,'Traffic',0,this.pan(emergency),12)){
+        this.sirenCar=emergency;this.sirenSerial=emergency.serial;this.sirenEnds=t+SIREN_SECONDS;this.nextSiren=t+2.7;
+      }
+    }
     if(t>this.nextAmbience){this.nextAmbience=t+7+(this.variant%5);this.play(danger?['horn','hornDouble','hornLow','hornToy'][this.variant%4]:night?'shop':game.timeOfDay<.45?'bird':count>7?'taxi':'shop',danger?.15:.10,danger?'Traffic':'Ambience',3,this.variant%2?.35:-.35);}
   }
 }

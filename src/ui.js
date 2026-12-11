@@ -1,13 +1,23 @@
-import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, timetableQuota } from './config.js';
+import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, timetableQuota, timetable } from './config.js';
 import { ROAD_DUTY, BRIDGE_FREIGHT, insideWorkZone, bridgeHoldsQueue } from './highway.js';
 import { translator } from './i18n.js';
 const icons={survey:'M3 4l6-2 6 2 6-2v17l-6 2-6-2-6 2zM9 2v17m6-15v17',crew:'M4 15h16m-15 0v-3a7 7 0 0 1 5-7m4 0a7 7 0 0 1 5 7v3m-9-7V3h4v5M3 16h18v3H3z',board:'M3 3h18v14H3zM8 21l2-4m4 0 2 4M7 12V7m-2 2 2-2 2 2m4 4v-2l4-3m-3 0h3v3',radio:'M6 9h12v12H6zM8 9V2m5 2q3 0 4 3m-5 5h3m-6 4h6',ledger:'M5 3h13a1 1 0 0 1 1 1v17H6a2 2 0 0 1-2-2V5a2 2 0 0 1 1-2zM8 3v15m3-10h5m-5 4h5',dividend:'M3 6h18v13H3zM3 10h18m-12 6 3-3 2 1 3-3',play:'M8 5l11 7-11 7z',pause:'M8 5v14M16 5v14',back:'M14 5l-7 7 7 7',gear:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',car:'M5 9l2-5h10l2 5M4 9h16v9H4zM6 18v3M18 18v3M7 13h2M15 13h2',star:'M12 3l3 6 6 1-4.5 4.5 1 6-5.5-3-5.5 3 1-6L3 10l6-1z',flag:'M5 22V3l14 1v10L5 13',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7v6l4 2',person:'M12 3v1M9 8h6M12 6v9M7 12l5-5 5 5M12 15l-4 6M12 15l4 6',camera:'M3 7h5l2-3h4l2 3h5v14H3zM12 10a4 4 0 1 0 0 8 4 4 0 0 0 0-8',sound:'M3 9h4l5-4v14l-5-4H3zM16 8q5 4 0 8',lock:'M6 10h12v11H6zM8 10V6a4 4 0 0 1 8 0v4'};
 const clock=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 export const icon=(name)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]??icons.star}"/></svg>`;
+export const PHOTO_SUBJECTS=['district','officer','street','incident','quay','crewFocus'];
 export class UI {
   constructor(app) {this.app=app;this.root=document.querySelector('#ui');this.toastElement=document.querySelector('#toast');this.selectedSkills={};this.hudRefs=null;this.lastAnnouncement='';this.root.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b&&!b.disabled)app.action(b.dataset.action,b.dataset.value,b);});this.root.addEventListener('input',e=>{if(e.target.dataset.setting)app.setting(e.target.dataset.setting,e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?Number(e.target.value):e.target.value);if(e.target.dataset.photo)app.photoSetting(e.target.dataset.photo,Number(e.target.value));});}
   get t() {return translator(this.app.language);}
-  objectives(level,stats) {return (level?.objectives??[]).map(o=>`${this.t(o.stat)}: ${stats?(o.stat==='northConvoy'||o.stat==='southConvoy'?stats[o.stat]:Math.min(stats[o.stat],o.target))+'/':''}${o.target}`).join(' · ');}
+  objectives(level,stats) {
+    return (level?.objectives??[]).map(({stat,target})=>{
+      const crews=stat==='onSchedule'&&level.vehicle==='ambulance';
+      const label=this.t(crews?'crewSchedule':stat);
+      if(!stats)return label+': '+target;
+      const actual=stat==='northConvoy'||stat==='southConvoy'?stats[stat]:Math.min(stats[stat],target);
+      if(crews&&stats[stat]>target)return label+': '+stats[stat]+'/'+level.runs.length;
+      return label+': '+actual+'/'+target;
+    }).join(' · ');
+  }
   button(text,action,value='',cls='',disabled=false,ic='') {return `<button class="${cls}" data-action="${action}" data-value="${value}" ${disabled?'disabled':''}>${ic?icon(ic):''}<span>${text}</span></button>`;}
   render() {
     const a=this.app,t=this.t,s=a.progress.data;document.documentElement.lang=a.language;document.title=a.language==='ru'?'Траффинини — Traffino':'Traffino';
@@ -16,7 +26,7 @@ export class UI {
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
     else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card"><span class="eyebrow">${t('pause')}</span><h1>${t('paused')}</h1><p>${t('pauseHint')}</p>${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
-    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer','street',...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'?['quay']:[])].map(k=>`<option value="${['district','officer','street','incident','quay'].indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='street'&&a.game.highway?'bridgePost':k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
+    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer','street',...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'?['quay']:[]),...(a.game.urgentVehicle?['crewFocus']:[])].map(k=>`<option value="${PHOTO_SUBJECTS.indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='street'&&a.game.highway?'bridgePost':k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
     else if(a.screen==='dispatch')this.root.innerHTML=this.dispatch();
@@ -42,14 +52,14 @@ export class UI {
     const t=this.t,p=this.app.progress,s=p.data,tab=this.app.shiftTab??'story';
     const tabs=`<h1>${t('shifts')}</h1><div class="tabs shift-tabs">${['story','contracts'].map(key=>`<button data-action="shiftTab" data-value="${key}" class="${key===tab?'active':''}" aria-pressed="${key===tab}">${t(key)}</button>`).join('')}</div>`;
     if(tab==='contracts'){
-      const images=this.app.view.vehiclePreviews(['schoolbus','truck'],true);
+      const images=this.app.view.vehiclePreviews(Object.values(CONTRACTS).map(job=>job.vehicle),true);
       return tabs+`<div class="contract-list">${Object.entries(CONTRACTS).map(([id,job])=>{
         const district=INTERSECTIONS.find(m=>m.id===job.district),open=p.canTakeContract(id);
-        const lock=!p.endlessUnlocked?t('unlockEndless'):t('locked')+' · '+district.unlock+' XP';
+        const lock=id==='nightRun'?t('nightLock'):!p.endlessUnlocked?t('unlockEndless'):t('locked')+' · '+district.unlock+' XP';
         return `<article class="contract-card"><header><span>${t(district.id)}</span><b>${job.duration} ${t('seconds')}</b></header>
           <div class="contract-art"><img src="${images[job.vehicle]}" width="160" height="110" alt=""></div><h2>${t(id)}</h2><p>${t(id+'Brief')}</p>
           <p class="contract-quota">${t('assignmentCars').replace('{n}',job.goal)} ${this.objectives(job)}</p>
-          <details><summary>${t('timetable')}</summary><table><thead><tr><th>${t('fromRoad')}</th><th>${t('arrivesAt')}</th><th>${t('dueAt')}</th></tr></thead><tbody>${job.runs.map(run=>`<tr><td>${run.sailing?SAILINGS[run.sailing].mark+' · ':''}${t(DIRS[run.direction])}</td><td>${clock(job.duration-run.at)}</td><td>${clock(job.duration-run.due)}</td></tr>`).join('')}</tbody></table></details>
+          <details><summary>${t('timetable')}</summary><table><thead><tr><th>${t('fromRoad')}</th><th>${t('arrivesAt')}</th><th>${t('dueAt')}</th></tr></thead><tbody>${timetable(job,p.hasSkill('radio')).map(run=>`<tr><td>${run.sailing?SAILINGS[run.sailing].mark+' · ':''}${t(DIRS[run.direction])}${run.vehicle?'<br>'+t(run.vehicle):''}</td><td>${clock(job.duration-run.at)}</td><td>${clock(job.duration-run.due)}</td></tr>`).join('')}</tbody></table></details>
           <footer><b>${t('contractFee')} +${job.fee} ◈</b>${s.contracts[id]?`<small>${t('signedJobs')} · ${s.contracts[id]}</small>`:''}</footer>
           ${this.button(open?t('takeJob'):lock,'contract',id,'primary',!open,open?'play':'lock')}${open&&p.hasSkill('volume')?this.button(t('planOffer').replace('{n}',timetableQuota(job)+1).replace('{s}',SERVICE.planAdvance)+' · +'+SERVICE.planBonus+' ◈','tightContract',id):''}</article>`;
       }).join('')}</div>`;
@@ -76,9 +86,11 @@ export class UI {
       <div class="dialogue-lines"><h1>${t('bridgeDuty')}</h1><p class="speech-balloon">${t('bridgeBrief')}</p><p>${t('bridgeQuota')}</p></div></div>
       <div class="reply-strip"><small>${t('chooseDispatch')}</small><div>${this.button(t('roadRepair')+' · '+range('repair'),'takeDispatch','repair','reply-choice ready')}${this.button(t('roadCrash')+' · '+range('crash'),'takeDispatch','crash','reply-choice')}${this.app.progress.grade?this.button(t('bridgeFreight')+' · +'+BRIDGE_FREIGHT.fee+' ◈','takeDispatch','freight','reply-choice'):''}</div></div></article></div>`;
   }
-  hud() {const t=this.t,g=this.app.game;return `<header class="hud"><div class="hud-brand">traffino${g.mode==='hardcore'?`<small class="hardcore-label">${t('hardcore')}</small>`:''}<span>${t(g.mode==='story'?'shift':'day')} <b id="hud-day">1</b></span></div><div class="score-box"><span>${t('score')}</span><strong id="hud-score">0</strong><small id="hud-pay" title="${t('wageTerms')}">◈ 0</small></div><div class="flow-box"><span>${t('flow')}</span><strong id="hud-flow">×1.0</strong><div class="flow-track"><i id="flow-fill"></i></div></div><div class="time-box"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div><div class="hud-actions">${this.button(t('routes'),'routes','','round',false,'car')}${this.button(t('pause'),'pause','','round',false,'pause')}</div></header><div id="event-banner" role="status"></div><div id="emergency-banner" role="status"></div><div class="road-controls">${DIRS.map((d,i)=>`<button class="road-control" id="road-${i}" data-action="toggle" data-value="${i}" aria-keyshortcuts="${['W ArrowUp','D ArrowRight','S ArrowDown','A ArrowLeft'][i]}" aria-label="${t(d)}"><span class="signal-chip" aria-hidden="true"><i></i><kbd>${['W','D','S','A'][i]}</kbd><b class="compass">${t(d).slice(0,1)}</b></span><span class="signal-state"></span><span class="lane-readout" aria-hidden="true"><i class="order-tag" hidden>◆</i><b class="turn-arrow"></b><span class="queue-count"></span><strong class="jam-count"></strong></span></button><button id="ped-${i}" class="ped-control" data-action="pedestrian" data-value="${i}" aria-label="${t('pedButton')} ${t(d)}" hidden>${icon('person')}<span>0</span></button>`).join('')}</div><footer class="game-footer"><div class="game-help"><span>${t('controls')}</span><span id="hud-goal"></span><span id="hud-objectives"></span></div><button id="detour" data-action="detour" aria-keyshortcuts="R" hidden></button><button class="stop-all" data-action="stopAll" aria-keyshortcuts="Space"><kbd aria-hidden="true">␣</kbd>${t('allStop')}</button></footer><aside id="mentor" class="mentor-note"><img class="mentor-thumb" src="./assets/miro-portrait.jpg" width="56" height="62" alt=""><div class="radio-copy"><small>${t('miroName')} <b></b></small><div role="status" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div></div></aside><div class="orientation-note">${t('orientation')}</div>`;}
+  hud() {const t=this.t,g=this.app.game;return `<header class="hud"><div class="hud-brand">traffino${g.mode==='hardcore'?`<small class="hardcore-label">${t('hardcore')}</small>`:''}<span>${t(g.mode==='story'?'shift':'day')} <b id="hud-day">1</b></span></div><div class="score-box"><span>${t('score')}</span><strong id="hud-score">0</strong><small id="hud-pay" title="${t('wageTerms')}">◈ 0</small></div><div class="flow-box"><span>${t('flow')}</span><strong id="hud-flow">×1.0</strong><div class="flow-track"><i id="flow-fill"></i></div></div><div class="time-box"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div><div class="hud-actions">${this.button(t('routes'),'routes','','round',false,'car')}${this.button(t('pause'),'pause','','round',false,'pause')}</div></header><div id="event-banner" role="status"></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside><div class="road-controls">${DIRS.map((d,i)=>`<button class="road-control" id="road-${i}" data-action="toggle" data-value="${i}" aria-keyshortcuts="${['W ArrowUp','D ArrowRight','S ArrowDown','A ArrowLeft'][i]}" aria-label="${t(d)}"><span class="signal-chip" aria-hidden="true"><i></i><kbd>${['W','D','S','A'][i]}</kbd><b class="compass">${t(d).slice(0,1)}</b></span><span class="signal-state"></span><span class="lane-readout" aria-hidden="true"><i class="order-tag" hidden>◆</i><b class="turn-arrow"></b><span class="queue-count"></span><strong class="jam-count"></strong></span></button><button id="ped-${i}" class="ped-control" data-action="pedestrian" data-value="${i}" aria-label="${t('pedButton')} ${t(d)}" hidden>${icon('person')}<span>0</span></button>`).join('')}</div><footer class="game-footer"><div class="game-help"><span>${t('controls')}</span><span id="hud-goal"></span><span id="hud-objectives"></span></div><button id="detour" data-action="detour" aria-keyshortcuts="R" hidden></button><button class="stop-all" data-action="stopAll" aria-keyshortcuts="Space"><kbd aria-hidden="true">␣</kbd>${t('allStop')}</button></footer><aside id="mentor" class="mentor-note"><img class="mentor-thumb" src="./assets/miro-portrait.jpg" width="56" height="62" alt=""><div class="radio-copy"><small>${t('miroName')} <b></b></small><div role="status" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div></div></aside><div class="orientation-note">${t('orientation')}</div>`;}
   cacheHUD() {
     this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','mentor','detour'])this.hudRefs[id]=this.root.querySelector('#'+id);
+    const call=this.hudRefs['emergency-banner'];
+    this.crewCall={name:call.querySelector('strong'),route:call.querySelector('span'),clock:call.querySelector('[role=timer]')};
     this.roadRefs=DIRS.map((_,i)=>{const button=this.root.querySelector('#road-'+i);return {button,order:button.querySelector('.order-tag'),state:button.querySelector('.signal-state'),queue:button.querySelector('.queue-count'),turn:button.querySelector('.turn-arrow'),jam:button.querySelector('.jam-count'),ped:this.root.querySelector('#ped-'+i)};});
   }
   updateHUD() {
@@ -99,11 +111,19 @@ export class UI {
     }
     const event=g.event?.phase==='scheduled'?null:g.event, runner=g.vehicles.find(car=>car.active&&car.runnerAt!==null&&car.s<car.route.exitS),
       wreck=g.vehicles.find(car=>car.active&&car.crashLeft>0);
-    const banner=r['event-banner'];
+    const banner=r['event-banner'],emergency=g.urgentVehicle;
     let message='';
     if(runner) message=t(DIRS[runner.direction])+' · '+(runner.committed?t('runnerCrossing'):t('runnerStop')+' · '+Math.max(0,Math.ceil(runner.runnerAt-g.time))+t('seconds'));
     else if(wreck) message=t('wreckClearing')+' · '+t(DIRS[wreck.direction])+' · '+Math.ceil(wreck.crashLeft)+t('seconds');
     else if(event) message=t(event.phase==='warning'?'eventSoon':'eventActive')+' · '+t(event.kind)+' · '+t(DIRS[event.direction])+' · '+(event.phase==='clearing'?t('siteClearing'):Math.ceil(event.remaining)+t('seconds'));
+    else if(g.mode==='nightRun'){
+      const next=g.orders.find(o=>o.status==='enroute'&&o!==emergency?.order)??g.orders.find(o=>o.status==='scheduled');
+      if(next){
+        const eta=Math.ceil(next.at-g.elapsed);
+        const arrival=next.status==='enroute'?t('jobDeadline')+' '+Math.ceil(next.due-g.elapsed)+t('seconds'):eta<=0?t('entryQueued'):t('jobArrival')+' '+eta+t('seconds');
+        message=[t('nextCrew'),t(next.vehicle),t(DIRS[next.direction]),arrival].join(' · ');
+      }else if(!emergency)message=t('crewSchedule')+' · '+g.stats.onSchedule+'/'+g.orders.length;
+    }
     else if(g.orders&&!g.highway){
       const active=g.orders.reduce((best,o)=>o.status==='enroute'&&(!best||o.due<best.due)?o:best,null),next=g.orders.find(o=>o.status==='scheduled');
       const freight=g.mode==='dockRun'?g.waitingFreight:null;
@@ -137,8 +157,19 @@ export class UI {
       button.dataset.value=String(detour.car.serial);
       button.textContent=t('detour')+' · '+t(DIRS[detour.car.direction])+' → '+t(DIRS[detour.route.exit])+' [R]';
     }
-    const emergency=g.urgentVehicle;
-    r['emergency-banner'].textContent=emergency?`✚ ${t(emergency.kind)} · ${t(DIRS[emergency.direction])} · ${Math.ceil(emergency.emergencyLeft)}${t('seconds')}`:'';r['emergency-banner'].hidden=!emergency;
+    r['emergency-banner'].hidden=!emergency;
+    if(emergency){
+      const {name,route,clock}=this.crewCall;
+      let ahead=0;
+      for(const car of g.lanes[emergency.direction])if(car.active&&!car.committed&&car.s>emergency.s)ahead++;
+      const road=emergency.committed?emergency.route.exit:emergency.direction;
+      const stage=emergency.committed?t(emergency.s>emergency.route.exitS?'crewLeaving':'crewCrossing'):
+        ahead?t('aheadOfLoad')+' '+ahead:t('firstCrew');
+      const detail=t(emergency.committed?'crewExit':'crewEntry')+' · '+t(DIRS[road])+' · '+stage;
+      if(name.textContent!==t(emergency.kind))name.textContent=t(emergency.kind);
+      if(route.textContent!==detail)route.textContent=detail;
+      clock.textContent=Math.ceil(emergency.emergencyLeft)+t('seconds');
+    }
     const hudBottom=this.root.querySelector('.hud').getBoundingClientRect().bottom-this.root.getBoundingClientRect().top;
     for(let d=0;d<4;d++) {
       const el=this.roadRefs[d],point=v.roadPoint(d),q=g.queues[d],danger=g.dangerStates[d];
@@ -146,6 +177,8 @@ export class UI {
       el.button.hidden=!g.directions.includes(d);
       el.button.classList.toggle('circuit-served', g.circuit?.has(d) ?? false);
       el.button.style.left=point.x+'px';el.button.style.top=point.y+'px';el.button.classList.toggle('is-go',g.signals[d]);el.button.classList.toggle('is-danger',danger);el.button.classList.toggle('tutorial-pulse',g.tutorial===0||g.tutorial===1&&g.stats.passed>0?d===0:g.tutorial===2?d===1:false);
+      const priority=emergency&&!emergency.committed&&emergency.direction===d;
+      el.button.classList.toggle('is-priority',Boolean(priority));
       const pending=g.highway?.requested===d&&!g.signals[d];
       el.button.classList.toggle('is-pending',pending);
       el.button.setAttribute('aria-pressed',String(g.signals[d]));
@@ -153,7 +186,7 @@ export class UI {
       const waitTime=g.highway&&q.count?Math.floor(q.longest):0;
       el.queue.textContent=q.count>0?String(q.count)+(waitTime?' · ◷ '+waitTime+t('seconds'):''):'';
       const lane=g.lanes[d], first=lane.findIndex(car=>car.active&&!car.committed);
-      const marked=g.orders&&lane.find(car=>car.active&&!car.committed&&car.order?.status==='enroute')?.order;
+      const marked=g.orders&&g.mode!=='nightRun'&&lane.find(car=>car.active&&!car.committed&&car.order?.status==='enroute')?.order;
       el.order.hidden=!marked;
       el.order.textContent=marked?.sailing?SAILINGS[marked.sailing].mark:'◆';
       const lead=lane[first], next=first>=0 && this.app.progress.hasSkill('board') && lane.find((car,index)=>index>first&&car.active&&!car.committed);
@@ -162,7 +195,7 @@ export class UI {
       const held=q.jam>0&&bridgeHoldsQueue(g,d);
       el.jam.textContent=q.jam>0?(held?'Ⅱ ':'! ')+Math.max(0,Math.ceil(g.jamLimit-q.jam)):danger?'!':'';
       const turns=['turnStraight','turnLeft','turnRight'];
-      const label=[t(DIRS[d]),el.state.textContent,!el.order.hidden&&t('scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
+      const label=[t(DIRS[d]),el.state.textContent,priority&&t(emergency.kind),!el.order.hidden&&t('scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
       const action=t(pending?'cancelGreen':g.signals[d]?'closeLane':'openLane');
       const manifest=marked?.sailing?' · '+t(marked.sailing):'';
       el.button.setAttribute('aria-label',label+manifest+' · '+action);el.button.title=label+manifest+' · '+action;

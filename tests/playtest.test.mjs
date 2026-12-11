@@ -75,11 +75,20 @@ test('a crossing incident keeps the actual pedestrian and does not blame a drive
   assert.equal(g.impact.runner,undefined);
   const atImpact=g.time;g.tick();assert.equal(g.time,atImpact);
 });
-test('repeating siren uses the same most urgent approach as the HUD',()=>{
+test('one siren follows the live dispatch even when another service arrives or a vehicle slot is reused',()=>{
   const g=new Simulation({director:false}),urgent=g.spawn(3,'ambulance',0),other=g.spawn(1,'police',0);
   urgent.emergencyLeft=3;other.emergencyLeft=12;assert.equal(g.urgentVehicle,urgent);
-  const a=new AudioSystem(),played=[];a.paused=false;a.ctx={currentTime:1};a.musicLayers={};a.engines={};a.play=(...args)=>played.push(args);
-  a.update(g);assert.deepEqual(played.find(c=>c[0]==='ambulance'),['ambulance',.22,'Traffic',2,-.4]);
+  const a=new AudioSystem(car=>car.x/100),calls=[];a.paused=false;a.ctx={currentTime:1};a.musicLayers={};a.engines={};
+  a.play=(name,volume,channel,cooldown,pan)=>{if(['ambulance','police','firetruck'].includes(name))calls.push([name,pan]);return true;};
+  a.update(g);a.event('emergency',other);a.update(g);
+  assert.deepEqual(calls,[['ambulance',urgent.x/100]]);
+  urgent.crashLeft=4;assert.equal(g.urgentVehicle,other);
+  a.ctx.currentTime=1.5;a.update(g);assert.equal(calls.length,1);
+  a.ctx.currentTime=1.8;a.update(g);assert.deepEqual(calls.at(-1),['police',other.x/100]);
+  other.active=false;const replacement=g.spawn(2,'firetruck',0);
+  assert.equal(replacement,other);
+  a.ctx.currentTime=2.6;a.update(g);assert.deepEqual(calls.at(-1),['firetruck',replacement.x/100]);
+  replacement.emergencyFailed=true;a.ctx.currentTime=8;a.update(g);assert.equal(calls.length,3);
 });
 test('Windows profile imports legacy money, separates device preferences and recovers a backup',()=>{
   const dir=mkdtempSync(join(tmpdir(),'traffino-profile-')),mem=new Map();

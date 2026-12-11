@@ -92,7 +92,7 @@ try {
     check('completed shift pays the displayed total into the saved wallet',await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false)),coins=document.querySelector('.result-grid div:last-child strong');return s.story[0]>0&&s.career.served>=5&&s.coins===Number(coins?.textContent)&&s.coins>s.career.served;})()`));
     await shot('windows-paid-duty');
     // Upgrade an older playtest profile through the packaged UI in this disposable browser profile.
-    const legacy={...freshSave(),version:2,coins:149,reputation:420,story:[2,0,0,0,0,0,0,0],totals:{passed:90},updatedAt:Date.now()};
+    const legacy={...freshSave(),version:2,coins:149,reputation:420,story:[2,1,1,1,1,0,0,0],totals:{passed:90},updatedAt:Date.now()};
     legacy.settings.language='ru';
     const previousBoot=await evaluate('performance.timeOrigin');
     await evaluate(`window.traffinoProfile.remove(false);window.traffinoProfile.remove(true);localStorage.setItem(${JSON.stringify(SAVE_KEY)},${JSON.stringify(JSON.stringify(legacy))})`);
@@ -140,6 +140,20 @@ try {
     await click('[data-action="retry"]');await wait('document.querySelector("#hud-objectives")?.textContent.includes("Чайка: 0/2")');
     await wait('document.querySelector("#road-3 .order-tag")?.hidden===false');
     check('the Windows retry starts with the original west freight',await evaluate('document.querySelector("#event-banner").textContent.includes("Запад")&&document.querySelector("#road-3 .order-tag").textContent==="I"'));
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="story"]');
+    await click('[data-action="brief"][data-value="4"]');await enterShift();
+    await wait('document.querySelector("#road-2.is-priority")');
+    check('fifth shift dispatch identifies the ambulance on the south approach',await evaluate('document.querySelector(".crew-call strong").textContent.includes("Скорая")&&document.querySelector(".crew-call span").textContent.includes("Юг")'));
+    await click('#road-2');await wait('document.querySelector(".crew-call span").textContent.includes("Выезд")');
+    check('the dispatched crew crosses and releases the approach marker',await evaluate('!document.querySelector(".road-control.is-priority")'));
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
+    await click('[data-action="contract"][data-value="nightRun"]');
+    await wait('document.querySelector("#road-3.is-priority")');
+    check('Windows opens the night dispatch with the next fire engine announced',await evaluate('document.querySelector("#event-banner").textContent.includes("Пожарная")&&document.querySelector("#hud-phase").textContent==="Ночь"'));
+    await click('#road-3');await wait('document.querySelector("#hud-objectives").textContent.includes("Экипажи в срок: 1/4")');
+    check('the next crew takes priority after the first timed delivery',await evaluate('!!document.querySelector("#road-0.is-priority")'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {
@@ -162,6 +176,61 @@ try {
       requestAnimationFrame(frame);})`);
     check('night traffic benchmark rendered populated district',performanceReport.peakCars>=10&&performanceReport.peakPeople>=20&&errors.length===0);
     await writeFile('artifacts/city-gpu.json',JSON.stringify(performanceReport,null,2));console.log(JSON.stringify(performanceReport));
+  }else if(process.argv.includes('--responders')){
+    await click('[data-action="continue"]');await enterShift();
+    await evaluate(`(()=>{const a=__traffino,g=a.game;document.querySelector(".debug-panel").hidden=true;
+      g.director=false;g.clearTraffic();g.tutorial=4;g.elapsed=10;g.spawn(3,'taxi',0);
+      for(let i=0;i<180;i++)g.tick();g.spawn(3,'ambulance',2);
+      for(let i=0;i<30;i++)g.tick();g.spawn(1,'firetruck',0);
+      for(let i=0;i<120;i++)g.tick();a.ui.updateHUD();a.ui.toastElement.classList.remove('show');})()`);
+    await wait('document.querySelector("#road-3.is-priority")&&document.querySelector(".crew-call span").textContent.includes("Впереди машин 1")');
+    check('only the waiting ambulance is marked across two active calls',await evaluate('document.querySelectorAll(".road-control.is-priority").length===1&&__traffino.audio.sirenCar===__traffino.game.urgentVehicle'));
+    await shot('responder-dispatch','webp');
+    const crewPhoto=async name=>{
+      await click('[data-action="pause"]');await click('[data-action="photo"]');
+      await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='5';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await wait('__traffino.view.photoSubject==="crewFocus"&&Math.abs(__traffino.view.currentZoom-7)<.03&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.015');
+      await click('[data-action="hidePhoto"]');await shot(name,'webp');await click('.photo-reveal');
+      await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
+    };
+    await crewPhoto('responder-ambulance');
+    await evaluate(`(()=>{const audio=__traffino.audio,out=audio.ctx.createMediaStreamDestination();audio.master.connect(out);
+      const rec=new MediaRecorder(out.stream,{mimeType:'audio/webm;codecs=opus'}),chunks=[];
+      rec.ondataavailable=e=>chunks.push(e.data);
+      window.endRadioClip=()=>new Promise(resolve=>{rec.onstop=()=>{audio.master.disconnect(out);out.stream.getTracks().forEach(t=>t.stop());
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(new Blob(chunks,{type:rec.mimeType}));};rec.stop();});
+      rec.start();})()`);
+    await click('#road-3');await wait('document.querySelector(".crew-call span").textContent.includes("На перекрёстке")');
+    check('opening the approach removes its marker once the ambulance enters',await evaluate('!document.querySelector(".road-control.is-priority")'));
+    await wait('document.querySelector("#road-1.is-priority")&&__traffino.audio.sirenCar?.kind==="firetruck"');
+    check('HUD and siren hand off together to the east fire engine',await evaluate('document.querySelector(".crew-call span").textContent.includes("Восток")&&__traffino.game.stats.emergencyPassed===1'));
+    await sleep(900);const clip=await evaluate('endRadioClip().then(data=>window.radioClip=data)');
+    await writeFile('artifacts/responder-radio.webm',Buffer.from(clip.split(',')[1],'base64'));
+    const levels=await evaluate(`(async()=>{
+      const buffer=await __traffino.audio.ctx.decodeAudioData(await (await fetch(window.radioClip)).arrayBuffer());
+      const left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+      let peak=0,difference=0;
+      for(let i=0;i<left.length;i++){
+        peak=Math.max(peak,Math.abs(left[i]),Math.abs(right[i]));
+        difference+=Math.abs(left[i]-right[i]);
+      }
+      return {duration:buffer.duration,peak,difference:difference/left.length};
+    })()`);
+    check('stereo recording has signal on distinct channels and headroom',levels.duration>1&&levels.peak>.001&&levels.peak<1&&levels.difference>.00001);
+    await crewPhoto('responder-firetruck');
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    await evaluate('window.solveDuty='+`(${playBot.toString()})`+';__traffino.progress.data.story.fill(1)');
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
+    check('all three dispatches fit side by side at 720p',await evaluate('new Set(Array.from(document.querySelectorAll(".contract-card"),card=>card.offsetTop)).size===1&&document.querySelector("[data-value=nightRun]").getBoundingClientRect().bottom<=innerHeight'));
+    await shot('night-jobs','webp');await click('[data-action="contract"][data-value="nightRun"]');
+    await evaluate(`(()=>{const a=__traffino,g=a.game;while(g.running&&g.elapsed<10.5)g.tick();a.ui.updateHUD();a.ui.toastElement.classList.remove('show');})()`);
+    await wait('__traffino.view.phase.night>.95&&document.querySelector("#road-3.is-priority")');
+    check('both night crews are visible with one audible priority',await evaluate('__traffino.game.orders.filter(o=>o.status==="enroute").length===2&&__traffino.view.lightPools.count>=16&&document.querySelector(".crew-call span").textContent.includes("Запад")'));
+    await shot('night-dispatch','webp');
+    await crewPhoto('night-crew');
+    await evaluate('solveDuty(__traffino.game)');
+    check('signed night dispatch pays the displayed district premium',await evaluate('__traffino.reward.bonus===20&&__traffino.progress.data.contracts.nightRun===1&&__traffino.game.stats.onSchedule>=4'));
+    check('responders console clean',errors.length===0);console.log('Responder dispatch PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--cast')){
     await wait('window.__traffino');
     const sheet=await evaluate(`(()=>{
@@ -241,11 +310,11 @@ try {
     const jobs=async()=>{await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');};
     const startJob=id=>click('[data-action="contract"][data-value="'+id+'"]');
     await jobs();
-    check('fresh profile can inspect both locked district jobs',await evaluate('document.querySelectorAll(".contract-card button:disabled").length===2'));
+    check('fresh profile can inspect all locked district jobs',await evaluate('document.querySelectorAll(".contract-card button:disabled").length===3'));
     await click('[data-action="back"]');await click('[data-action="continue"]');await enterShift();
     await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".results")');
     await click('[data-action="menu"]');await jobs();
-    check('first signed shift opens only the school run',await evaluate('!document.querySelector("[data-value=schoolRun]").disabled && document.querySelector("[data-value=dockRun]").disabled'));
+    check('first signed shift opens only the school run',await evaluate('!document.querySelector("[data-value=schoolRun]").disabled && document.querySelector("[data-value=dockRun]").disabled && document.querySelector("[data-value=nightRun]").disabled'));
     await viewport(390,844);await click('.contract-card summary');
     check('printed clock and six harbor trips fit on a phone',await evaluate('document.querySelector(".panel").scrollWidth<=document.querySelector(".panel").clientWidth+1 && document.querySelectorAll(".contract-card:nth-child(2) tbody tr").length===6 && document.querySelector("tbody").textContent.includes("1:27")'));
     await click('.contract-card summary');await viewport(1280,720);
@@ -418,9 +487,9 @@ try {
       const full=await evaluate(`(()=>{
         const a=__traffino,v=a.view,g=new a.game.constructor({mode:'${mode}',incident:'crash',seed:28,director:false});
         g.clearTraffic();g.timeOfDay=.94;v.setMap(g.map);v.bind(g);
-        for(let i=0;i<g.vehicles.length;i++)g.spawn(g.directions[i%g.directions.length],'car',0).s=15;
+        for(let i=0;i<g.vehicles.length;i++)g.spawn(g.directions[i%g.directions.length],'firetruck',0).s=15;
         v.render(g,0,a.viewSettings());
-        const meshes=[v.chassis,v.cars,v.cabs,v.wheels,v.hubs,v.lights,v.beams,v.fumes,...v.crowdBatches];
+        const meshes=[v.chassis,v.cars,v.cabs,v.wheels,v.hubs,v.lights,v.lightPools,v.beams,v.fumes,...v.crowdBatches];
         const valid=v.wheels.count>g.vehicles.length*4 && meshes.every(m=>m.count<=m.instanceMatrix.count);
         v.setMap(a.game.map);v.bind(a.game);return valid;
       })()`);

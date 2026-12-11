@@ -54,6 +54,10 @@ export const HOIST_SECONDS=4.8;
 export function timetableQuota(job){
   return job.objectives.reduce((sum,o)=>sum+(o.stat==='onSchedule'||Object.hasOwn(SAILINGS,o.stat)?o.target:0),0);
 }
+export function timetable(job,radio,tightPlan=false){
+  const adjustment=(radio&&VEHICLES[job.vehicle].emergencyPriority?SERVICE.radioSeconds:0)-(tightPlan?SERVICE.planAdvance:0);
+  return adjustment?job.runs.map(run=>({...run,due:run.due+adjustment})):job.runs;
+}
 // District timetables use elapsed shift seconds. Freight for each sailing shares its closing time.
 export const CONTRACTS = {
   schoolRun: {
@@ -66,6 +70,17 @@ export const CONTRACTS = {
     objectives:[{stat:'gullCargo',target:2},{stat:'waveCargo',target:2}],
     runs:[{at:3,due:34,direction:3,turn:0,sailing:'gullCargo',bay:0},{at:9,due:34,direction:0,turn:1,sailing:'gullCargo',bay:1},{at:15,due:34,direction:2,turn:2,sailing:'gullCargo',bay:2},
           {at:48,due:80,direction:2,turn:2,sailing:'waveCargo',bay:0},{at:55,due:80,direction:3,turn:0,sailing:'waveCargo',bay:1},{at:62,due:80,direction:0,turn:1,sailing:'waveCargo',bay:2}]
+  },
+  nightRun: {
+    district:'garden',seed:317,vehicle:'ambulance',duration:105,goal:24,fee:16,density:.39,tier:1,turns:true,
+    objectives:[{stat:'onSchedule',target:4}],
+    runs:[
+      {at:5,due:25,direction:3,turn:2,vehicle:'ambulance'},
+      {at:10,due:32,direction:0,turn:0,vehicle:'firetruck'},
+      {at:38,due:58,direction:1,turn:1,vehicle:'police'},
+      {at:42,due:60,direction:2,turn:0,vehicle:'ambulance'},
+      {at:74,due:96,direction:0,turn:2,vehicle:'firetruck'}
+    ]
   }
 };
 export const EVENTS = ['broken', 'works', 'turn', 'surge', 'wave', 'delivery'];

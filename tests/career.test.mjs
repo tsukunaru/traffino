@@ -33,6 +33,7 @@ test('district timetables pay only signed contracts and keep the home district',
   assert.equal(p.canTakeContract('schoolRun'),false);
   p.data.story[0]=1;p.data.reputation=419;
   assert.ok(p.canTakeContract('schoolRun'));assert.equal(p.canTakeContract('dockRun'),false);
+  assert.equal(p.canTakeContract('nightRun'),false);p.data.story[4]=1;
   p.data.reputation++;
   for(const [mode,job] of Object.entries(CONTRACTS)){
     assert.ok(p.canTakeContract(mode));p.start();
@@ -47,6 +48,22 @@ test('district timetables pay only signed contracts and keep the home district',
     assert.equal(failed.reason,'goal');assert.equal(p.finish(failed).coins,0);assert.equal(p.data.contracts[mode],1);
   }
   assert.equal(p.data.map,'garden');
+});
+
+test('night crews share one dispatch deadline with the radio and the tight timetable',()=>{
+  const game=new Simulation({mode:'nightRun',director:false,skills:['radio','volume'],tightPlan:true});
+  const [first,second]=game.orders;
+  assert.equal(first.due,CONTRACTS.nightRun.runs[0].due+SERVICE.radioSeconds-SERVICE.planAdvance);
+  assert.ok(game.timeOfDay>.86);
+  while(game.elapsed<second.at+.1)game.tick();
+  const ambulance=game.urgentVehicle;
+  assert.equal(ambulance.order,first);
+  assert.equal(ambulance.emergencyLeft,first.due-game.elapsed);
+  while(game.elapsed<=first.due)game.tick();
+  assert.equal(first.status,'missed');assert.equal(game.stats.emergencyFailed,1);
+  assert.equal(game.urgentVehicle.order,second);
+  game.pass(ambulance);assert.equal(game.stats.onSchedule,0);
+  game.pass(game.urgentVehicle);assert.equal(game.stats.onSchedule,1);
 });
 
 test('a blocked entrance holds its manifest while other approaches can dispatch',()=>{

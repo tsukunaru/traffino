@@ -61,6 +61,13 @@
 .turn-arrow {font-family:Arial,sans-serif}.jam-count {color:#ffdb83}
 .circuit-served .signal-chip {border-bottom:3px solid #a7e49f}
 .is-danger .signal-chip {outline:2px solid #efb45e}.tutorial-pulse .signal-chip {outline:2px solid #fbd46e}
+.is-priority .signal-chip::before {content:"✦";color:#a6e2fc;font-size:14px;line-height:1}
+#emergency-banner:not([hidden]) {display:flex;align-items:center;gap:12px;padding:8px 11px;background:#243f49;color:#fff4d8;border:1px solid #b5c5b6;border-left:4px solid #98d7ed;border-radius:9px;animation:none;pointer-events:none}
+#emergency-banner[hidden] {display:none}
+.crew-call {display:grid;gap:2px;text-align:left;line-height:1.25}
+.crew-call strong::before {content:"✦ ";color:#a6e2fc}
+.crew-call span {color:#dae6df;font-weight:650}
+#emergency-banner [role=timer] {font-variant-numeric:tabular-nums;white-space:nowrap;align-self:start;color:#ffdd91}
 @media (prefers-reduced-motion:no-preference) {.tutorial-pulse .signal-chip {animation:signal-lesson 1.6s ease-in-out infinite}}
 @keyframes signal-lesson {50% {box-shadow:0 0 0 5px #ffda7770}}
 @media (pointer:coarse) {.signal-chip kbd {display:none}.signal-chip .compass {display:inline}}
@@ -74,9 +81,12 @@
 .panel-story>header {margin-bottom:8px}.panel-story h1 {margin:0 0 10px;font-size:clamp(32px,4vw,46px)}
 .shift-tabs {margin:10px 0 16px}
 .shift-tabs button[aria-pressed=true],.shift-tabs button[aria-pressed=true]:hover:not(:disabled) {background:#375e54;color:#fff5d9;border-color:#294b42}
+.panel-story:has(.contract-list) {width:min(1150px,100%)}
 .contract-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px}
 .contract-card {display:flex;flex-direction:column;align-items:stretch;padding:16px 18px;gap:9px;background:#fff5db;border:1px solid #bbaa87;border-top:5px solid #bc762c;border-radius:10px;color:#38443d}
 .contract-card:nth-child(2) {background:#edf4e9;border-top-color:#42766c}
+.contract-card:nth-child(3) {background:#e5edf3;border-top-color:#42617b}
+.contract-card:nth-child(3) .contract-art {background:linear-gradient(152deg,#46617a 37%,#344859 37% 49%,#e0c999 49% 50%,#344859 50% 62%,#435771 62%)}
 .contract-card header,.contract-card footer {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .panel .contract-card header {font-size:12px;font-weight:800;margin:0}
 .contract-art {display:grid;place-items:center;border-block:1px solid #b9a47a55;background:linear-gradient(152deg,transparent 0 37%,#e9d5a6 37% 49%,#f4e5c3 49% 50%,#e9d5a6 50% 62%,transparent 62%),#f8edcf}
@@ -87,6 +97,12 @@
 .contract-card table {border-collapse:collapse;width:100%;margin-top:5px;text-align:left;font-variant-numeric:tabular-nums}
 .contract-card th,.contract-card td {padding:3px;border-bottom:1px solid #cdbf9b}
 .contract-card footer {margin-top:auto;padding-top:8px;font-size:13px}.contract-card button {align-self:flex-start}
+@media (min-width:920px) and (max-height:800px) {
+  .panel-story:has(.contract-list) {padding:18px 26px}
+  .panel-story:has(.contract-list) h1 {font-size:34px}
+  .contract-card {gap:7px;padding:12px 15px}
+  .contract-card .contract-art img {height:76px}
+}
 .order-tag {color:#ffe08d;font-style:normal}.order-tag[hidden] {display:none}
 .talent-title {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 0}
 .talent-title h2 {margin:0;font-size:25px}.talent-title b {color:#654a24;font-size:14px}

@@ -7,7 +7,7 @@ import {desktopStorage} from './desktop-storage.js';
 import { Platform } from './platform.js';
 import { CityView } from './view.js';
 import { AudioSystem } from './audio.js';
-import { UI } from './ui.js';
+import { UI, PHOTO_SUBJECTS } from './ui.js';
 import { translator } from './i18n.js';
 import './styles.css';
 import './station.css';
@@ -16,7 +16,9 @@ import './town.css';
 class App {
   constructor() {
     this.screen='loading';this.language='ru';this.game=null;this.shift=0;this.challengeTab='all';this.accumulator=0;this.autoResume=false;this.transitioning=false;
-    this.input=new InputCommands();this.audio=new AudioSystem();this.pause=new PauseState(()=>this.syncActivity());this.pause.set('screen',true);
+    this.input=new InputCommands();
+    this.audio=new AudioSystem(car=>2*this.view.project(car.x,car.z).x/this.view.width-1);
+    this.pause=new PauseState(()=>this.syncActivity());this.pause.set('screen',true);
     this.platform=new Platform((reason,value)=>this.externalPause(reason,value));
     addEventListener('blur',()=>this.externalPause('focus',true));
     addEventListener('focus',()=>this.externalPause('focus',false));
@@ -72,8 +74,15 @@ class App {
     const visible=this.game&&['gameplay','paused','results','photo','incident'].includes(screen)?this.game:this.demo;
     if(visible&&this.view.boundGame!==visible){this.view.setMap(visible.map);this.view.bind(visible);}
     if(['brief','progress','postView','results','incident'].includes(screen))this.ui?.toastElement.classList.remove('show');
-    this.screen=screen;this.pause.set('screen',screen!=='gameplay');this.syncActivity();this.ui?.render();this.view?.resize();
-    if(screen==='gameplay')this.ui?.updateHUD();
+    this.screen=screen;this.pause.set('screen',screen!=='gameplay');this.syncActivity();this.ui?.render();
+    if(screen==='gameplay'){
+      // The first click after a close-up must use the same camera as the first playable frame.
+      this.view.currentZoom=this.view.zoom;
+      this.view.cameraAngle=this.view.baseAngle+.42;
+      this.view.resize();
+      this.view.render(this.game,0,this.viewSettings());
+      this.ui.updateHUD();
+    }else this.view?.resize();
   }
   externalPause(reason,active) {
     this.pause.set(reason,active);
@@ -107,7 +116,7 @@ class App {
   event(name,data) {
     this.audio.event(name,data);this.view?.event(name,data);
     if(name==='vehicleSpawned'){const fresh=!this.progress.data.collection[data.kind];this.progress.seen(data);if(fresh&&this.screen==='gameplay'){this.audio.event('unlock');this.ui.toastText(this.ui.t('newVehicle')+': '+this.ui.t(data.kind));}}
-    if(name==='orderDelivered')this.audio.event(this.game.mode==='schoolRun'?'bell':'cargo',data);
+    if(name==='orderDelivered')this.audio.event(this.game.mode==='nightRun'?'crewClear':this.game.mode==='schoolRun'?'bell':'cargo',data);
     if(name==='classArrived'){this.audio.event('bell',data);this.ui.toast('classArrived');}
     if(name==='vehiclePassed')this.progress.passed(data);
     if(name==='dutyClosed') {
@@ -127,7 +136,7 @@ class App {
       this.reward=this.progress.finish(this.game);this.isBest=this.game.stats.score>this.oldBest;
       const s=this.progress.data,t=this.ui.t,start=this.runStart;
       this.unlocks=[];if(this.progress.rank>start.rank)this.unlocks.push(t('rankUp')+': '+t('rank'+this.progress.rank));
-      for(const [i,key] of [[0,'endless'],[3,'rush'],[7,'hardcore']])if(!start.story[i]&&s.story[i])this.unlocks.push(t('unlocked')+': '+t(key));
+      for(const [i,key] of [[0,'endless'],[3,'rush'],[4,'nightRun'],[7,'hardcore']])if(!start.story[i]&&s.story[i])this.unlocks.push(t('unlocked')+': '+t(key));
       for(const map of INTERSECTIONS)if(start.reputation<map.unlock&&s.reputation>=map.unlock)this.unlocks.push(t('unlocked')+': '+t(map.id));
       if(!start.story[0]&&s.story[0])this.unlocks.push(t('unlocked')+': '+t('contracts'));
       const found=Object.keys(s.collection).filter(id=>!start.collection.includes(id));if(found.length)this.unlocks.push(t('newVehicle')+': '+found.map(t).join(', '));
@@ -228,10 +237,14 @@ class App {
     if(key==='quality')this.view.quality(value);
   }
   photoSetting(key,value) {if(key==='subject'){
-      this.view.photoSubject=[null,'officer','street','incident','quay'][value];this.view.zoom=value===1?9:value===2?6:value===3?4:value===4?2.7:1;
+      this.view.photoSubject=value?PHOTO_SUBJECTS[value]:null;
+      this.view.zoom=[1,9,6,4,2.7,7][value];
       const bridge=this.game.highway;
       const streetAngle=bridge?((bridge.requested??bridge.blocked)===0?2.16:-.98):this.game.mode==='schoolRun'?-.72:.62;
-      this.view.baseAngle=value===1?this.view.heroAngle-.15:value===2?streetAngle:value===3?this.view.incidentAngle:value===4?.88:0;this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
+      const crew=this.game.urgentVehicle;
+      const crewAngle=crew?Math.atan2(crew.dx,crew.dz)+.45:0;
+      this.view.baseAngle=[0,this.view.heroAngle-.15,streetAngle,this.view.incidentAngle,.88,crewAngle>Math.PI?crewAngle-2*Math.PI:crewAngle][value];
+      this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
     }else if(key==='filter'){this.photoFilter=value;this.view.host.style.filter=['','sepia(.15) saturate(1.12)','hue-rotate(12deg) saturate(.85)'][value]??'';}else if(key==='angle')this.view.baseAngle=value;else this.view.zoom=value;this.view.resize();}
   key(e) {
     if((e.ctrlKey&&!(this.screen==='gameplay'&&this.progress.data.settings.pedKey==='Control'))||e.metaKey||e.altKey||e.repeat||(e.code!=='Escape'&&e.target.closest('input,select,textarea')))return;

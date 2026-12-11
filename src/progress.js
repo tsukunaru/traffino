@@ -6,7 +6,8 @@ export function futureSave(raw) {try{return (typeof raw==='string'?JSON.parse(ra
 const integer=(v, max=1e12)=>Number.isFinite(v)?clamp(Math.floor(v),0,max):0;
 const statistic=v=>Number.isFinite(v)?clamp(v,0,1e12):0;
 export function freshSave() {
-  return {version:SAVE_VERSION,contracts:{schoolRun:0,dockRun:0},career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},best:{endless:0,rush:0,hardcore:0,highway:0,story:0,schoolRun:0,dockRun:0},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,language:'',shake:true,haptics:false,quality:'medium',pedKey:'Shift'},runs:0,adRewardRun:0};
+  const contracts=Object.fromEntries(Object.keys(CONTRACTS).map(id=>[id,0]));
+  return {version:SAVE_VERSION,contracts,career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},best:{endless:0,rush:0,hardcore:0,highway:0,story:0,...contracts},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,language:'',shake:true,haptics:false,quality:'medium',pedKey:'Shift'},runs:0,adRewardRun:0};
 }
 export function parseSave(raw) {
   try {
@@ -216,6 +217,7 @@ export class Progress {
   rewardAd(run) {if(!this.finishedReward?.periods||this.readOnly||run!==this.data.runs||run<=0||this.data.adRewardRun===run)return false;this.data.adRewardRun=run;this.data.coins+=AD_COINS;this.save();return true;}
   canTakeContract(id) {
     if(!Object.hasOwn(CONTRACTS,id))return false;
+    if(id==='nightRun'&&!this.data.story[4])return false;
     const district=INTERSECTIONS.find(map=>map.id===CONTRACTS[id].district);
     return this.endlessUnlocked && this.data.reputation>=district.unlock;
   }

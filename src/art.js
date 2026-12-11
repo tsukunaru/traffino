@@ -459,13 +459,30 @@ function riverBridge(v){
   for(const side of [-1,1]){
     box(side*3.84,.221,0,.075,.018,65,p.cream);
     for(const z of [-9,9])box(side*4.38,.33,z,.70,.27,6,p.stone);
-    for(let z=-7.5;z<=8;z+=2.15)box(side*4.48,.75,z,.18,1.22,.23,0x526e6a);
+    box(side*4.55,-.05,0,.24,.46,15.9,0x455b59);
+    for(let i=0;i<8;i++){
+      const z=-7.5+i*2.15;
+      box(side*4.48,.75,z,.18,1.22,.23,0x526e6a);
+      box(side*4.48,.31,z,.37,.11,.44,0x435355);
+      if(i<7)box(side*4.48,.77,z+1.075,.095,2.25,.095,0x779181).rotation.x=(i%2?1:-1)*1.27;
+      if(i%2===0)box(side*4.59,1.08,z,.06,.10,.26,p.cream);
+    }
     for(const y of [.67,1.13])box(side*4.48,y,0,.16,.16,16.2,0x688b7d);
     for(let z=-28;z<=29;z+=6)if(Math.abs(z)>10){
       box(side*4.8,.60,z,.19,.99,.23,p.white);
       box(side*4.8,.87,z,.20,.20,.24,p.ink);
     }
     box(side*road.lane,.23,side*(road.entry+1.55),3.5,.025,.24,p.white);
+    // Paved refuges keep the two signalers outside the traffic lane.
+    const bayZ=side*(road.entry+2.6);
+    box(side*5.40,.11,bayZ,2.70,.20,3.8,0xcdba98);
+    for(const dz of [-1.6,1.6]){
+      box(side*6.53,.61,bayZ+dz,.20,.89,.20,p.ink);
+      box(side*6.53,.89,bayZ+dz,.22,.21,.22,p.yellow);
+    }
+    box(side*5.79,.46,bayZ+.90,.76,.49,.48,0x50736a);
+    box(side*5.79,.72,bayZ+.90,.81,.10,.52,0x394d4d);
+    box(side*5.79,.81,bayZ+.90,.32,.10,.10,p.stone);
   }
   for(let i=0;i<34;i++){
     const side=i%2?1:-1,z=(i*13%61)-30,x=side*(8+(i*7%12));

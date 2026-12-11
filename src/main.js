@@ -229,7 +229,8 @@ class App {
   }
   photoSetting(key,value) {if(key==='subject'){
       this.view.photoSubject=[null,'officer','street','incident','quay'][value];this.view.zoom=value===1?9:value===2?6:value===3?4:value===4?2.7:1;
-      const streetAngle=this.game.mode==='schoolRun'?-.72:.62;
+      const bridge=this.game.highway;
+      const streetAngle=bridge?((bridge.requested??bridge.blocked)===0?2.16:-.98):this.game.mode==='schoolRun'?-.72:.62;
       this.view.baseAngle=value===1?this.view.heroAngle-.15:value===2?streetAngle:value===3?this.view.incidentAngle:value===4?.88:0;this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
     }else if(key==='filter'){this.photoFilter=value;this.view.host.style.filter=['','sepia(.15) saturate(1.12)','hue-rotate(12deg) saturate(.85)'][value]??'';}else if(key==='angle')this.view.baseAngle=value;else this.view.zoom=value;this.view.resize();}
   key(e) {

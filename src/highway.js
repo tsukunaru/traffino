@@ -28,7 +28,7 @@ export function highwayIncident(game,kind) {
     return {...p,active:true,id:B.capacity+i,serial:-10-i,kind:kindId,direction:blocked,dx:Math.sin(angle),dz:Math.cos(angle),speed:0,
       length:def.length,width:def.width,turn:0,runnerAt:null,broken:kind==='repair'?duration:0,crashLeft:kind==='crash'?duration:0};
   });
-  return {kind,blocked,clearance:0,reopenedAt:-Infinity,remaining:duration,duration,phase:'closed',requested:null,vehicles};
+  return {kind,blocked,clearance:0,releasedAt:Array(4).fill(-Infinity),remaining:duration,duration,phase:'closed',requested:null,vehicles};
 }
 
 export function highwayRoute(game,direction){
@@ -38,6 +38,12 @@ export function highwayRoute(game,direction){
 
 export function insideWorkZone(car){
   return car.active && car.committed && car.s<=car.route.exitS+car.length/2+.25;
+}
+
+export function bridgeHoldsQueue(game,d){
+  const h=game.highway;
+  return h&&(h.phase==='draining'||(h.requested===d&&!game.signals[d])||
+    (game.signals[d]&&game.time-h.releasedAt[d]<2));
 }
 
 export function selectConvoy(game,direction){
@@ -70,7 +76,7 @@ export function updateConvoy(game,dt){
       car.dx=Math.sin(angle);car.dz=Math.cos(angle);
     }
     if(h.clearance<1)return;
-    h.phase='open';h.reopenedAt=game.time;
+    h.phase='open';h.releasedAt.fill(game.time);
     for(const obstacle of h.vehicles)obstacle.active=false;
     for(const car of game.vehicles)if(car.active&&!car.committed){
       car.route=highwayRoute(game,car.direction);sample(car.route,car.s,car);
@@ -79,6 +85,8 @@ export function updateConvoy(game,dt){
     game.emit('highwayClear');return;
   }
   if(h.requested!==null && !game.signals[h.requested] && !game.vehicles.some(car=>car.direction!==h.requested&&insideWorkZone(car))){
+    // A request granted on a later tick waited for the other convoy. A direct tap uses dt=0.
+    if(dt>0)h.releasedAt[h.requested]=game.time;
     game.signal(h.requested,true);
   }
 }

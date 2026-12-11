@@ -12,9 +12,28 @@ test('a queue cannot time out while the recovery crew controls both signals',()=
   for(const car of g.vehicles.filter(v=>v.active&&v.direction===0)){car.held=true;car.length=10;lane.push(car);}
   g.queues[0].jam=g.jamLimit-.1;g.highway.phase='draining';
   g.updateQueues(1);assert.ok(g.running);
-  g.highway.phase='open';g.highway.reopenedAt=g.time;g.signal(0,true);
+  g.highway.phase='open';g.highway.releasedAt[0]=g.time;g.signal(0,true);
   g.updateQueues(1);assert.ok(g.running);
   g.time+=3;g.updateQueues(1);assert.equal(g.reason,'jam');
+});
+
+test('only a requested handoff protects a long queue while the opposite tail clears',()=>{
+  for(const cancel of [false,true]){
+    const g=new Simulation({mode:'highway',incident:'crash',seed:415,director:false});
+    g.spawn(2,'bus',0);tick(g,3);g.command({type:'toggle',direction:0});tick(g,2);
+    const q=g.queues[2],before=q.longest,requestedAt=g.time;
+    assert.equal(q.count,3);assert.ok(g.vehicles.some(insideWorkZone));
+    g.command({type:'toggle',direction:2});
+    const debt=g.jamLimit-.1;q.jam=debt;tick(g,1);
+    assert.ok(g.running&&!g.signals[2]);assert.equal(q.jam,debt);assert.ok(q.longest>before);
+    if(cancel){g.command({type:'stopAll'});tick(g,.15);assert.equal(g.reason,'jam');}
+    else {
+      tick(g,8);assert.ok(g.running&&g.signals[2]);assert.ok(g.highway.releasedAt[2]>requestedAt);
+      const releasedAt=g.highway.releasedAt[2];
+      g.command({type:'stopAll'});g.command({type:'toggle',direction:2});
+      assert.equal(g.highway.releasedAt[2],releasedAt);
+    }
+  }
 });
 
 test('opposite requests wait for the tail, are cancellable, and clearance restores normal lanes',()=>{

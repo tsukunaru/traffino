@@ -7,13 +7,13 @@ import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity, d
 import { figureParts, joints, residents, residentAt, classmates, belongings, outerwear, roadWorker, paintUniform } from './figures.js';
 
 import { insideWorkZone } from './highway.js';
-import { drawRoadSite, drawHazards, drawImpactRoutes } from './incidents.js';
+import { drawRoadSite, drawHazards, drawImpactRoutes, drawSignalPaddle } from './incidents.js';
 
 export class CityView {
   constructor(host,map,career={learned:[],certified:[]}) {
     this.postSkills=new Set([...career.learned,...career.certified]);
     this.postGrade=career.certified.length;
-    this.host=host;this.map=map;this.scene=new THREE.Scene();
+    this.host=host;this.map=map;this.scene=new THREE.Scene();this.streetTarget=new THREE.Vector3();
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.06;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     this.canvas=this.renderer.domElement;host.append(this.canvas);this.camera=new THREE.OrthographicCamera(-40,40,30,-30,.1,200);
@@ -66,7 +66,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.dutyModels=Object.fromEntries(['truck','schoolbus'].map(kind=>[kind,vehicleParts(kind,true)]));
     this.cars=this.instances(fleet*55,'box');this.cabs=this.instances(fleet,'cab');
     // Cones and the recovery truck share the wheel batch; the school bell uses one hub.
-    this.wheels=this.instances(fleet*4+21,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
+    this.wheels=this.instances(fleet*4+25,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
     this.lights=this.instances(fleet*10+40,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
     this.figureStyles=[...residents.keys(),'worker'];
     this.residentModels=this.figureStyles.map(style=>figureParts(style));
@@ -106,6 +106,20 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
   instance(mesh,x,y,z,w,h,l,color,rx=0,ry=0,rz=0,parentMatrix=null) {const o=this.scratch;o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.scale.set(w,h,l);o.updateMatrix();if(parentMatrix)this.matrix.multiplyMatrices(parentMatrix,o.matrix);else this.matrix.copy(o.matrix);const i=mesh.count++;mesh.setMatrixAt(i,this.matrix);if(color!==undefined)mesh.setColorAt(i,this.color.setHex(color));}
   buildEnvironment() {
     this.environment.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.material?.map){o.material.map.dispose();o.material.dispose();}});this.environment.clear();this.city=new THREE.Group();this.environment.add(this.city);this.lampPositions=[];buildCity(this);
+    const poleX=-this.map.width/2-.68,poleZ=-this.map.entry-1;
+    this.signs=[];
+    for(const d of this.map.directions??[0,1,2,3]){
+      const mount=new THREE.Group(),lamps=new THREE.Group();
+      mount.rotation.y=lamps.rotation.y=-d*Math.PI/2;
+      this.city.add(mount);this.environment.add(lamps);
+      this.mesh(mount,'cylinder',poleX,1.43,poleZ,.18,2.5,.18,P.ink);
+      this.box(mount,poleX,2.67,poleZ,.72,1.08,.5,P.ink);
+      this.signs[d]={
+        red:this.mesh(lamps,'cylinder',poleX,2.91,poleZ,.38,.57,.38,0xe58972,Math.PI/2),
+        green:this.mesh(lamps,'cylinder',poleX,2.45,poleZ,.38,.57,.38,0x354c48,Math.PI/2),
+        line:this.box(lamps,-this.map.lane,.23,-this.map.entry-1.97,this.map.width/2-.4,.025,.15,0xe58972)
+      };
+    }
     // Static facade detail is batched once per district; shared materials also drive window lighting.
     this.city.updateMatrixWorld(true);
     const batches=new Map(),labels=[],standard=new Set(this.materials.values()),plain=this.material(0xffffff);
@@ -124,8 +138,6 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     }
     for(const label of labels)this.city.add(label);
     this.neonSigns=labels;this.neonHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:this.radialTexture(),color:0xffce83,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.neonHalo.position.set(-17.5,6.9,17.8);this.neonHalo.scale.set(6,5,1);this.environment.add(this.neonHalo);
-    this.signs=[];this.roadGlows=[];
-    for(let d=0;d<4;d++){const g=new THREE.Group();g.rotation.y=-d*Math.PI/2;g.visible=!this.map.directions||this.map.directions.includes(d);this.environment.add(g);this.mesh(g,'cylinder',-this.map.width/2-.68,1.43,-this.map.entry-1,.18,2.5,.18,P.ink);this.box(g,-this.map.width/2-.68,2.67,-this.map.entry-1,.72,1.08,.5,P.ink);this.signs.push(this.mesh(g,'sphere',-this.map.width/2-.68,2.73,-this.map.entry-.72,.46,.46,.17,0xde745e));this.roadGlows.push(this.box(g,-this.map.lane,.23,-this.map.entry-1.97,this.map.width/2-.4,.025,.15,0xe18971));}
     this.character=new THREE.Group();this.character.position.set(OFFICER_POST.x,.27,OFFICER_POST.z);this.character.scale.setScalar(1.56);this.environment.add(this.character);
     this.heroBody=new THREE.Group();this.character.add(this.heroBody);
     const limbs={};
@@ -208,6 +220,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
   }
   person(x,z,id,time,walking,angle=0,activity=null,pupil=null) {
     const working=activity==='drill';
+    const waving=activity==='waveThrough',signaler=waving||activity==='holdTraffic';
     const outfit=pupil??(id>=0?residentAt(id,this.boundGame?.seed):null);
     const style=outfit?.style??residents.length,rig=this.crowd[style],look=residents[style]??roadWorker;
     const size=pupil?.size??look.size;
@@ -220,6 +233,8 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       const [px,py,pz]=joints[joint],left=joint.startsWith('left'),leg=joint.endsWith('Leg');
       let rx=working&&joint.endsWith('Arm') ? -.82+Math.sin(time*14)*.07 : joint==='body'?0:leg?(left?swing:-swing):(left?-swing:swing)*.76-.12;
       if(activity==='guide'&&joint==='rightArm')rx=-2.30+Math.sin(time*4)*.24;
+      if(signaler&&joint==='rightArm')rx=waving?-1.35+.32*Math.sin(time*3.2):-.92;
+      if(waving&&joint==='leftArm')rx=-1.05-.51*Math.sin(time*3.2);
       const head=joint==='head', scan=walking?Math.sin(phase*.5)*.09:Math.sin(time*1.4+id)*.48;
       const lean=joint==='body'?(working?.16:style===11?.12:walking?.05:0):0;
       const bend=leg&&walking?.60*Math.max(0,left?-Math.cos(phase):Math.cos(phase)):joint==='leftArm'?(working?-.58:-.25-(walking?.22*Math.max(0,-swing):0)):0;
@@ -228,6 +243,12 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       const faceWidth=head&&outfit?.kit%2===1?.94:1, headHeight=head&&outfit?.kit%3===2?1.06:1;
       this.instance(mesh,px,py,pz,faceWidth,headHeight,1,outfit?.coat??look.coat,head?(working?.20:-.038):rx+lean,head?scan:0,
         head?Math.sin(phase*.5)*.032:joint==='body'?Math.sin(phase*.5)*.027:joint.endsWith('Arm')?(left?-1:1)*(.075+.035*Math.cos(phase)):0,this.carRoot.matrix);
+      if(signaler&&joint==='rightArm'){
+        const paddle=this.paddleRoot??=new THREE.Object3D();
+        paddle.position.set(.047,-.49,.055).applyMatrix4(this.matrix);
+        paddle.rotation.set(0,angle,waving?.17*Math.sin(time*3.2):-.06,'YXZ');
+        paddle.updateMatrix();drawSignalPaddle(this,paddle.matrix,waving);
+      }
       if(outfit&&!pupil&&joint==='body')this.instance(this.garments[(outfit.kit+style)%6],px,py,pz,1,1,1,undefined,lean,0,Math.sin(phase*.5)*.027,this.carRoot.matrix);
       if(outfit&&joint==='rightArm')this.instance(this.luggage[outfit.kit],px,py,pz,1,1,1,undefined,rx,0,.075+.035*Math.cos(phase),this.carRoot.matrix);
     }
@@ -312,13 +333,18 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     if(!game.highway && (this.qualityLevel!=='low'||this.photoSubject==='street'))for(let i=0;i<8;i++){
       const d=i%4, phase=game.time*.13+i, lane=this.map.width/2+(i<4?.85:2.1);
       const p=rotate(-lane,-13+Math.sin(phase)*4,d);
-      if(i===0){this.streetTarget??=new THREE.Vector3();this.streetTarget.set(p.x,0,p.z);}
+      if(i===0)this.streetTarget.set(p.x,0,p.z);
       this.person(p.x,p.z,24+i,game.time,true,-d*Math.PI/2+(Math.cos(phase)<0?Math.PI:0));
     }
     for(const p of this.effects)if(p.life>0){p.life=Math.max(0,p.life-step);p.x+=p.vx*step;p.z+=p.vz*step;p.y+=p.vy*step;p.vy-=3.8*step;const size=p.size*Math.min(1,p.life*5);this.instance(this.particles,p.x,Math.max(.25,p.y),p.z,size,size,size,p.color);}
     for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.beams,this.lightPools,this.fumes,this.particles]){if(!mesh.count)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.flex)mesh.geometry.attributes.flex.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
     if(this.debugMarkers)this.debugMarkers.visible=this.debugRoutes;for(const line of this.routeLines)line.visible=this.debugRoutes;if(this.showRoutes&&!this.debugRoutes&&!reviewing)for(const lane of game.lanes){const lead=lane.find(v=>v.active&&!v.committed);if(lead)this.routeLines[lead.route.id].visible=true;}
-    for(let d=0;d<4;d++){const color=game.signals[d]?0x9cdda2:0xe58972;this.signs[d].material=this.material(color);this.roadGlows[d].material=this.material(color);}
+    this.signs.forEach(({red,green,line},d)=>{
+      const open=game.signals[d];
+      red.material=this.material(open?0x503d3c:0xe58972);
+      green.material=this.material(open?0x9cdda2:0x354c48);
+      line.material=open?green.material:red.material;
+    });
     if(this.lastUniform!==settings.selectedCosmetic){this.lastUniform=settings.selectedCosmetic;paintUniform(this.officerParts,COSMETICS.find(c=>c.id===this.lastUniform)?.color??0x32675f);}
     if(game.time>this.heroUntil)this.heroState='idle';const state=this.heroState;this.heroAngle+=(THREE.MathUtils.euclideanModulo(this.heroFacing-this.heroAngle+Math.PI,Math.PI*2)-Math.PI)*Math.min(1,dt*7);this.character.rotation.y=this.heroAngle;
     this.heroBody.position.y=state==='celebrate'?Math.abs(Math.sin(game.time*10))*.19:Math.sin(game.time*2)*.018;this.heroBody.rotation.z=state==='collision'?Math.sin(game.time*18)*.15:state==='relief'?.07:0;

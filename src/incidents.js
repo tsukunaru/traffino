@@ -19,10 +19,31 @@ export function drawImpactRoutes(view,impact){
 
 const amber=0xffbe43, cream=0xffedc0, orange=0xdc6630, iron=0x48515a;
 
+// Two faces keep the hand signal legible from either bank and in photo mode.
+export function drawSignalPaddle(view,base,open){
+  const box=(x,y,z,w,h,d,c,roll=0)=>view.instance(view.cars,x,y,z,w,h,d,c,0,0,roll,base);
+  box(0,.16,0,.085,.53,.085,iron);
+  box(0,.23,0,.09,.08,.09,cream);
+  view.instance(view.wheels,0,.64,0,.77,.096,.77,cream,Math.PI/2,0,0,base);
+  view.instance(view.wheels,0,.64,0,.66,.108,.66,open?0x20806f:0xb64435,Math.PI/2,0,0,base);
+  for(const z of [-.059,.059]){
+    if(open){
+      for(const side of [-1,1])box(side*.074,.67,z,.072,.235,.026,cream,side*.73);
+      box(0,.57,z,.077,.19,.026,cream);
+    }else box(0,.64,z,.40,.10,.026,cream);
+  }
+}
+
 // These props use the same instance buffers and traffic clock as the cars.
 export function drawRoadSite(view,game) {
   const h=game.highway;
   if(h){
+    for(const d of game.directions){
+      const north=d===0,side=north?-1:1;
+      const x=side*(game.map.width/2+.63),z=side*(game.map.entry+2.6);
+      view.person(x,z,-3-d,game.time,false,north?Math.PI-.46:-.46,game.signals[d]?'waveThrough':'holdTraffic');
+      if(d===(h.requested??h.blocked))view.streetTarget.set(x,0,z);
+    }
     if(h.phase==='open')return;
     const lane=h.blocked===0?-game.map.lane:game.map.lane, side=Math.sign(lane);
     const cleared=h.clearance??0;

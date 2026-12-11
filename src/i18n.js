@@ -251,6 +251,7 @@ Object.assign(strings.ru,{
   coach_bridgeJam:'Следи за очередью встречных. Запроси смену направления заранее, чтобы встречные получили зелёный, как только мост освободится.',
   coach_collision:'Закрой первый въезд и проследи за последней машиной. Открывай пересекающийся поток, когда она освободит дорогу.',
   coach_runner:'Следи за восклицательным знаком. Дай «Всем СТОП», пока нарушитель ещё у стоп-линии.',
+  onBridge:'Машин на мосту',jamOnHold:'Отсчёт затора приостановлен',bridgePost:'Сигнальщик на мосту',
   coach_quit:'Жалованье зачисляется в конце дежурства, когда выполнена норма. Можем повторить с тем же потоком машин.'
 });
 Object.assign(strings.en,{
@@ -268,6 +269,7 @@ Object.assign(strings.en,{
   coach_bridgeJam:'Watch the waiting convoy. Request the other direction early so it gets green as soon as the bridge clears.',
   coach_collision:'Close the first approach and watch the last car. Open the crossing flow once that car clears its path.',
   coach_runner:'Watch for the exclamation mark. Call All Stop while the reckless driver is still at the line.',
+  onBridge:'Vehicles on the bridge',jamOnHold:'Jam countdown paused',bridgePost:'Bridge flagger',
   coach_quit:'Pay comes at the end of a full duty once its quota is met. We can try again with the same traffic.'
 });
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}

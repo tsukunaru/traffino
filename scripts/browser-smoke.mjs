@@ -112,6 +112,8 @@ try {
     await wait('document.querySelector("#event-banner")?.textContent.includes("Поломка автобуса")');
     await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="true"&&document.querySelector("#hud-time").textContent<"2:29"');
     await click('#road-2');await wait('document.querySelector("#road-2 .signal-state").textContent==="Ожидает"');
+    check('Windows bridge reports occupied vehicles and the waiting time of the requested bank',await evaluate('document.querySelector("#event-banner").textContent.includes("Машин на мосту")&&document.querySelector("#road-2 .queue-count").textContent.includes("◷")'));
+    await shot('bridge-handoff','webp');
     await wait('document.querySelector("#road-2").getAttribute("aria-pressed")==="true"');
     check('packaged highway hands the lane to the second convoy',await evaluate('document.querySelector("#road-0").getAttribute("aria-pressed")==="false"&&document.querySelector("#road-1").hidden'));
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
@@ -332,8 +334,19 @@ try {
     await wait('__traffino.game.signals[0]&&__traffino.game.vehicles.some(v=>v.active&&v.committed)');
     checks.push('clicking the actual north entrance releases its convoy');
     await click('#road-2');await wait('__traffino.game.highway.requested===2&&__traffino.game.signals.every(s=>!s)');
-    await wait('document.querySelector("#road-2").classList.contains("is-pending")');
+    await wait('document.querySelector("#road-2").classList.contains("is-pending")&&document.querySelector("#road-2 .queue-count").textContent.includes("◷")');
+    check('the queued convoy sees the occupied bridge and its own wait',await evaluate('document.querySelector("#event-banner").textContent.includes("Машин на мосту")&&document.querySelector("#road-2").title.includes("Дольше всех ждали")'));
+    const photographPost=async(name)=>{
+      await click('[data-action="pause"]');await click('[data-action="photo"]');
+      await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='2';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.03&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+      check('the camera follows the requested signaler during '+name,await evaluate('document.querySelector(\'[data-photo="subject"] option:checked\').textContent==="Сигнальщик на мосту"&&__traffino.view.streetTarget.z>13&&__traffino.view.crowd.at(-1).rightArm.count===3'));
+      await click('[data-action="hidePhoto"]');await shot(name,'webp');await click('.photo-reveal');
+      await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
+    };
+    await photographPost('bridge-stop');
     await wait('__traffino.game.signals[2]');checks.push('opposite entrance opens after real input and lane clearance');
+    await photographPost('bridge-go');
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
     check('district is restored on return',await evaluate('__traffino.view.map.id===__traffino.demo.map.id'));
     await click('[data-action="dispatch"]');await click('[data-action="takeDispatch"][data-value="crash"]');

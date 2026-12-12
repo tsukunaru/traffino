@@ -73,6 +73,7 @@ try {
     await wait('document.querySelector(".hero")');
     check('standalone origin', await evaluate('location.href==="traffino://game/"'));
     await cdp('Page.reload');await wait('document.querySelector(".hero")&&document.readyState==="complete"');
+    check('painted controls load from the Windows package',await evaluate('Promise.all(["nav","controls","map","sign"].map(async name=>{const img=new Image();img.src="assets/ui-"+name+".webp";await img.decode();return img.naturalWidth>0})).then(loaded=>loaded.every(Boolean))'));
     check('local assets only',assets.has('traffino://game/game.js')&&[...assets].every(url=>url.startsWith('traffino://game/')||url.startsWith('data:')));
     await shot('steam-menu');
     // Observe the actual packaged Web Audio output without a debug build.
@@ -148,7 +149,7 @@ try {
     check('review quotes balance and next rate',await evaluate('document.querySelector(".promotion-terms").textContent.includes("◈ 5 → 0")&&document.querySelector(".promotion-terms").textContent.includes("◈ 3")'));
     await shot('windows-promotion');await click('[data-action="confirmPromotion"]');
     await cdp('Page.reload');await wait('document.querySelector(".hero")');await click('[data-action="progress"]');
-    check('Windows promotion survives restart with medals',await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false));return s.coins===0&&s.story[0]===2&&s.career.certified.join()==='ledger'&&!s.career.learned.length&&document.querySelector('.service-banner h1').textContent==='Старший регулировщик';})()`));
+    check('Windows promotion survives restart with medals',await evaluate(`(()=>{const s=JSON.parse(window.traffinoProfile.read(false));return s.coins===0&&s.story[0]===2&&s.career.certified.join()==='ledger'&&!s.career.learned.length&&document.querySelector('.service-banner h2').textContent==='Старший регулировщик';})()`));
     await click('[data-action="back"]');await click('[data-action="dispatch"]');
     await click('[data-action="takeDispatch"][data-value="repair"]');
     await wait('document.querySelector("#event-banner")?.textContent.includes("Поломка автобуса")');
@@ -204,7 +205,42 @@ try {
   await viewport(1280,720);await cdp('Page.navigate',{url});await wait('document.querySelector(".hero")');
   check('ready once with interactive menu',await evaluate('__sdkQA.ready===1'));
   check('station sign and Cyrillic font loaded',await evaluate('document.querySelector(".street-sign").textContent==="Traffino"&&document.fonts.check("900 24px Nunito")'));
-  if(process.argv.includes('--audio')){
+  if(process.argv.includes('--interface')){
+    await evaluate('document.querySelector(".debug-panel").hidden=true');
+    await evaluate('Promise.all(["nav","controls","map","sign"].map(name=>{const img=new Image();img.src="assets/ui-"+name+".webp";return img.decode()}))');
+    check('painted menu icons',await evaluate('document.querySelectorAll(".menu-bottom .art-icon").length===5&&!!document.querySelector("[data-action=settings] .art-icon")'));
+    const issues=[];
+    for(const lang of ['ru','en']){
+      await evaluate(`__traffino.setting('language', '${lang}')`);
+      for(const page of ['menu','settings','story','collection','challenges','progress']){
+        if(page!=='menu')await click('[data-action="'+page+'"]');
+        await sleep(280);
+        for(const [w,h] of [[320,568],[568,320],[390,844],[844,390],[1280,720]]){
+          await viewport(w,h);
+          const invalid=await evaluate(`Array.from(document.querySelectorAll('.panel,.mixer,.panel-top,.hero,button,.art-icon,.menu-bottom')).filter(el=>{
+            const r=el.getBoundingClientRect();
+            if(!r.width)return false;
+            if(el.matches('.art-icon'))return !el.style.backgroundPosition||getComputedStyle(el).backgroundImage==='none';
+            return r.x<-.5||r.right>innerWidth+.5||el.scrollWidth>el.clientWidth+1||(el.closest('.at-menu')&&(r.y<-.5||r.bottom>innerHeight+.5||el.scrollHeight>el.clientHeight+1));
+          }).map(el=>el.className||el.dataset.action)`);
+          if(invalid.length)issues.push([lang,page,w,invalid]);
+          if(lang==='ru'&&(w===1280||w===390))await shot('desk-'+page+'-'+w,'webp');
+        }
+        if(page==='progress'){
+          await click('[data-action="careerSection"][data-value="district"]');
+          check('district shortcut '+lang,await evaluate('document.activeElement.id==="career-district"&&document.activeElement.getBoundingClientRect().top>=document.querySelector(".panel-top").getBoundingClientRect().bottom'));
+        }
+        if(page!=='menu')await click('[data-action="back"]');
+      }
+    }
+    check('panels and controls fit both languages '+JSON.stringify(issues),!issues.length);
+    await click('[data-action="settings"]');
+    await evaluate('const slider=document.querySelector("[data-setting=music]");slider.value=.2;slider.dispatchEvent(new Event("input",{bubbles:true}))');
+    check('mixer fill follows the saved setting',await evaluate('slider.style.getPropertyValue("--level")==="20%"&&slider.nextElementSibling.value==="20%"&&__traffino.progress.data.settings.music===.2'));
+    await click('[data-action="back"]');await click('[data-action="continue"]');await click('[data-action="reply"][data-value="duty"]');
+    check('original dialogue and replies',await evaluate('!!document.querySelector(".conversation .speech-balloon")&&!!document.querySelector(".reply-choice.ready svg")&&!document.querySelector(".brief-stage .art-icon")'));
+    check('no runtime errors',!errors.length);console.log('Interface PASS',checks);
+  }else if(process.argv.includes('--audio')){
     await click('[data-action="settings"]');
     await evaluate('__traffino.audio.ready.then(()=>true)');
     const summary=await evaluate(`(()=>{

@@ -1,41 +1,98 @@
-/* Enamel station sign above the live street model. */
-.boot-wordmark,.street-sign span {font-family:Georgia,serif;font-weight:900;font-style:italic}
-#app.at-menu {background:linear-gradient(105deg,#213e3a 0%,#315750 33%,#d9cbaa 61%,#eddfc3 100%)!important}
-.at-menu #world {left:30%;width:74%;mask-image:linear-gradient(90deg,transparent,#000 24%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 24%)}
-.at-menu .town-badge {color:#ecd49b;letter-spacing:.15em}
-.at-menu .toy-menu {left:4%;top:17%;width:35%;max-width:525px;text-align:left}
-.toy-menu .street-sign {position:relative;display:grid;place-items:center;isolation:isolate;width:100%;height:auto;min-height:100px;margin:0;
-  padding:.14em .27em .22em;box-sizing:border-box;line-height:.98;font-size:clamp(52px,6.75vw,102px);
-  color:#fff2c8;background:linear-gradient(166deg,#416f61 0,#28564e 57%,#23463e 100%);border:3px solid #dbc38a;border-radius:14px 14px 23px 23px;
-  outline:1px solid #25342c;box-shadow:inset 0 0 0 3px #2b5146,inset 0 0 0 4px #b7ad7c,0 5px #172f2b,0 10px 22px #10292272;transform:rotate(-2deg)}
-.street-sign span {display:block;letter-spacing:-.077em;padding-right:.10em;text-shadow:0 2px #aa986a,0 4px #153e38;transform:skewX(-4deg)}
-.street-sign:before,.street-sign:after {content:'';position:absolute;top:12px;bottom:12px;width:5px;
-  background:radial-gradient(circle at 50% 3px,#f7deb1 1px,#987a4e 2px,transparent 3px),radial-gradient(circle at 50% calc(100% - 3px),#f7deb1 1px,#987a4e 2px,transparent 3px)}
-.street-sign:before {left:11px}.street-sign:after {right:11px}
-.toy-menu p.toy-invitation {color:#f7e8be;font-size:clamp(16px,1.6vw,22px);margin:20px 0 15px;font-weight:820}
-.at-menu .toy-menu .start {width:100%;background:linear-gradient(#ffdb87,#edb855);border:2px solid #ffeac0;border-radius:11px;
-  color:#403d2d;box-shadow:inset 0 0 0 1px #d99b46,0 4px 0 #866632,0 7px 12px #16372d50;text-shadow:none;transform:none}
-.at-menu .toy-menu .start:hover {background:#ffdf95;transform:translateY(-1px)}
-.at-menu .start svg {color:#395346;fill:#385948;stroke:#385948;border:0;background:transparent;box-shadow:none}
-.toy-menu .mode-button {border:1px solid #dac994;border-radius:8px;background:linear-gradient(#fff2ce,#dfceaa);box-shadow:0 3px #152e28}
-.toy-menu .mode-model{display:block;width:100%;height:70%;max-height:66px;object-fit:contain;filter:drop-shadow(0 2px 1px #5d563644)}
-.toy-menu .mode-button:disabled {color:#615c4c}
-.toy-menu .unlock-note {color:#ede0bd}.at-menu .toy-nav {width:39%;grid-template-columns:repeat(5,minmax(0,1fr))}
-.at-menu .toy-nav button {border:1px solid #9ba28780;background:#25483fee;color:#fff0ce;transform:none;border-radius:7px}
-.at-menu .toy-nav svg {color:#e7c682}.at-menu .city-caption {color:#fff2cd;background:#304d44;border:1px solid #d9ca9c}
-.at-menu .city-caption span:last-child {color:#ead7a5}.at-menu .toy-save {color:#625c4c}
-@media(max-height:620px) and (orientation:landscape){
- .at-menu .toy-nav{width:48%;gap:4px}.at-menu .toy-nav button{flex-direction:column;gap:1px}
- .at-menu .toy-menu{top:12%}.toy-menu .street-sign{font-size:clamp(36px,6.8vw,62px);min-height:58px;padding:.11em .2em .18em}
- .toy-menu .mode-grid{margin-top:10px}.toy-menu .street-sign+.toy-invitation{display:none}.at-menu .toy-menu .start{margin-top:13px}
+/* Painted station signs and two sheets of 160 px tiles. */
+.art-icon{display:inline-block;flex:none;width:24px;height:24px;vertical-align:middle;pointer-events:none;background:url('assets/ui-nav.webp') no-repeat 0 0/400% 400%}
+.art-controls{background-image:url('assets/ui-controls.webp')}
+.boot-wordmark,.street-sign{font-size:0;color:transparent;background:url('assets/ui-sign.webp') center/contain no-repeat;aspect-ratio:3;width:min(78vw,540px);margin:0;filter:drop-shadow(0 6px 1px #39270d44) drop-shadow(0 10px 12px #73442425)}
+.boot{background:linear-gradient(#fff0cc85,#ffedc9a6),url('assets/ui-map.webp') center/cover}
+#app.at-menu{
+  --edge:4%;--dock:clamp(64px,14vh,132px);--hero:min(37%,63vh,630px);
+  background:linear-gradient(90deg,#ffedc742,#ffefcec4 35%,#e0cba6 70%),url('assets/ui-map.webp') center/cover!important
 }
-@media(max-aspect-ratio:4/5){
- #app.at-menu{background:linear-gradient(#23483f,#427168 25%,#eee0bb 58%,#26493f 84%)!important}
- .at-menu #world{left:-12%;top:20%;width:124%;height:56%;mask-image:linear-gradient(transparent,#000 15%,#000 88%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 15%,#000 88%,transparent)}
- .at-menu .toy-menu{inset:4% 5% auto;width:90%;height:84%;text-align:center}
- .toy-menu .street-sign{width:76%;min-height:62px;font-size:clamp(42px,13vw,72px);margin:0 auto}
- .at-menu .toy-menu .start{left:0}.at-menu .toy-nav{width:90%;gap:4px}.at-menu .toy-nav button{flex-direction:column;gap:1px}.at-menu .toy-menu .unlock-note{color:#263f36;background:#f9ecce}
+.at-menu #world{left:32%;width:70%;height:100%;mask-image:linear-gradient(90deg,transparent,#000 22%)}
+.desk-tools,.city-caption,.coin-purse,.panel-top h1{display:flex;align-items:center;gap:12px}
+.desk-tools{position:absolute;right:3%;top:4%}
+.coin-purse,.city-caption,.menu-bottom,.desk-tools .round{
+  border:2px solid #234440;background:linear-gradient(#245954,#113c3a);color:#fff3d4;
+  box-shadow:inset 0 0 0 1.5px #edc581,0 3px 0 #533a24,0 6px 14px #39280c33
 }
+.coin-purse,.city-caption{border-radius:24px;font-weight:900;padding:6px 17px 6px 9px;gap:8px;font-size:17px;font-variant-numeric:tabular-nums}
+.coin-purse .art-icon,.city-caption .art-icon{width:29px;height:29px}
+.coin-purse span{font-size:12px;font-weight:750;color:#ffe7b0}
+.desk-tools .round{width:clamp(52px,8.5vh,80px);aspect-ratio:1;padding:6px;border-radius:32%}
+.desk-tools .round .art-icon{width:100%;height:100%;transition:transform .28s}
+.desk-tools .round:hover{background:#236964}
+.desk-tools .round:is(:hover,:focus-visible) .art-icon{transform:rotate(45deg)}
+.city-caption{position:absolute;right:3%;bottom:5%;font-size:clamp(12px,1vw,17px)}
+.city-caption span{color:#ffda8b;border-left:1px solid #ebc07885;padding-left:9px}
+.hero{position:absolute;left:var(--edge);top:1%;bottom:calc(6% + var(--dock));width:var(--hero);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:clamp(12px,2.7vh,32px)}
+.hero .street-sign{width:98%;transform:rotate(-3deg)}
+.invitation{margin:0;font-size:clamp(15px,min(2vw,3.55vh),38px);font-weight:1000;line-height:1.16;color:#164442;text-shadow:0 2px #fff3d8,0 0 9px #fff6d8}
+.hero .start,.panel-wrap .primary,.pause-card .primary,.confirm-overlay .primary{
+  background:linear-gradient(#ffe797,#ffc548 58%,#f4af31);color:#453019;border:2px solid #884916;
+  box-shadow:inset 0 0 0 2px #ffecad,0 4px #a95f22,0 6px #703a17,0 11px 16px #633f182d;text-shadow:0 1px #ffedaa;font-weight:1000
+}
+.hero .start{width:100%;padding:0 8px;gap:.56em;min-height:clamp(48px,10.4vh,112px);font-size:clamp(17px,min(2vw,3.6vh),38px);border-radius:.7em}
+.start .art-icon{width:1.5em;height:1.5em}
+.hero .start:hover,.panel-wrap .primary:hover:not(:disabled),.pause-card .primary:hover:not(:disabled),.confirm-overlay .primary:hover{background:linear-gradient(#fff4b5,#ffd34d 64%,#ffb32a)}
+.mode-grid,.menu-bottom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1vw,16px)}
+.mode-grid{width:100%;margin-top:5px}
+.mode-tile{min-width:0;flex-direction:column;gap:2px;padding:4px 2px 6px;min-height:clamp(86px,16vh,160px);font-size:clamp(11px,min(1.09vw,2.2vh),18px);font-weight:950;line-height:1.16;background:linear-gradient(#fffbdf,#ffdf94);border:1.5px solid #98612f;color:#163f3d;box-shadow:inset 0 0 0 2px #fff5d5,0 3px #98612f,0 6px 10px #633f1824}
+.mode-tile:disabled{opacity:1;background:linear-gradient(#fff7dfed,#f2dfbff5);border-color:#ad895b;box-shadow:inset 0 0 0 2px #fff7dd,0 3px #b39161,0 6px 9px #49301521}
+.mode-tile>.art-icon{width:clamp(38px,8.4vh,90px);height:clamp(38px,8.4vh,90px)}
+.mode-tile:disabled>.art-icon{filter:saturate(.7)}
+.mode-tile>span{display:grid;place-items:center;min-height:2.32em}
+.mode-tile small{display:flex;align-items:center;gap:3px;font-size:.82em;color:#724828;font-weight:800;white-space:nowrap}
+.mode-tile small i{width:1.3em;height:1.3em}
+.menu-bottom{position:absolute;left:var(--edge);bottom:4%;width:min(48%,78vh,810px);height:var(--dock);border-radius:20px;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:5px}
+.menu-bottom button{position:relative;flex-direction:column;min-width:0;min-height:0;gap:1px;padding:0 2px;font-size:clamp(12px,1.2vw,21px);line-height:1.1;color:#ffefc6;border:0;background:transparent;box-shadow:none}
+.menu-bottom button+button:before{content:"";position:absolute;left:0;top:15%;bottom:15%;border-left:1px solid #e8c68955}
+.menu-bottom .art-icon{height:60%;width:auto;aspect-ratio:1;filter:drop-shadow(0 3px 1px #16251f80);transition:transform .2s}
+.menu-bottom button:hover,.menu-bottom button:focus-visible{background:#ffde921f;color:white;transform:none}
+.menu-bottom button:is(:hover,:focus-visible) .art-icon{transform:translateY(-3px) rotate(-5deg) scale(1.09)}
+.at-menu button:focus-visible,.panel-top button:focus-visible{outline:3px solid #fff4bf;outline-offset:1px;box-shadow:0 0 0 6px #187781}
+@media(min-aspect-ratio:1) and (max-aspect-ratio:7/5){
+  #app.at-menu{--hero:42%;--edge:3%}
+  .at-menu #world{left:35%;width:73%}
+  .menu-bottom{width:56%}
+}
+@media(max-height:560px) and (min-aspect-ratio:1){
+  #app.at-menu{--dock:max(54px,16vh);--edge:3%;--hero:min(43%,72vh)}
+  .hero{gap:2.5vh;bottom:calc(4% + var(--dock))}
+  .hero .street-sign{width:85%}
+  .hero .start{min-height:max(42px,11vh);font-size:clamp(14px,3.8vh,19px)}
+  .mode-tile{min-height:0;height:21vh;gap:1px;font-size:clamp(9px,2.4vh,12px);padding:2px}
+  .mode-tile>.art-icon{width:9vh;height:9vh}
+  .mode-tile small{font-size:.9em}
+  .menu-bottom{width:53%;padding:3px;border-radius:13px}
+  .menu-bottom button{font-size:clamp(9px,2.7vh,12px)}
+  .desk-tools{gap:7px}.desk-tools .round{width:44px;min-height:44px;padding:4px}
+  .coin-purse,.city-caption{padding:4px 10px;gap:4px;font-size:11px}
+  .coin-purse .art-icon,.city-caption .art-icon{width:21px;height:21px}
+}
+@media(max-height:380px) and (min-aspect-ratio:1){
+  .invitation{display:none}
+  .mode-tile{position:relative;height:auto;padding:3px 1px}
+  .mode-tile small{position:absolute;top:3px;right:3px}
+  .mode-tile small span{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+}
+@media(aspect-ratio < 1){
+  #app.at-menu{--edge:5%;--dock:clamp(60px,10vh,106px);background:linear-gradient(#fff0ca38,#ffefcdc2),url('assets/ui-map.webp') center/cover!important}
+  .hero{top:0;bottom:calc(5% + var(--dock));width:90%;justify-content:flex-end;gap:2vh}
+  .hero .street-sign{position:absolute;top:4vh;left:0;width:min(66%,40vh)}
+  .at-menu #world{left:-6%;width:112%;top:13%;height:45%;mask-image:linear-gradient(transparent,black 16%,black 84%,transparent)}
+  .desk-tools{right:4%;top:3%;flex-direction:column-reverse;gap:8px}
+  .desk-tools .round{width:clamp(44px,7vh,74px);min-height:44px;padding:4px}
+  .coin-purse{padding:4px 9px;font-size:14px;gap:5px}
+  .coin-purse span,.city-caption{display:none}
+  .coin-purse .art-icon{width:22px;height:22px}
+  .hero .start{min-height:clamp(46px,8vh,88px);font-size:clamp(16px,2.7vh,28px)}
+  .invitation{font-size:clamp(16px,2.55vh,23px)}
+  .mode-grid{gap:6px}
+  .mode-tile{min-height:clamp(78px,13.8vh,144px);font-size:clamp(10px,2.7vw,17px)}
+  .mode-tile>.art-icon{width:min(7vh,12vw);height:min(7vh,12vw)}
+  .menu-bottom{bottom:2.5%;width:94%;left:3%;padding:4px;border-radius:14px}
+  .menu-bottom button{font-size:clamp(10px,2.65vw,18px)}
+}
+
 /* The street stays visible above the conversation. */
 .brief-stage {position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;
  padding:clamp(12px,3vh,32px) clamp(15px,5vw,86px);background:linear-gradient(180deg,#182d3459,transparent 33%,#19332e99)}

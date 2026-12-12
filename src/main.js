@@ -191,7 +191,11 @@ class App {
     else if(name==='inspectSkill' && this.screen==='progress')this.ui.inspectSkill(value);
     else if(name==='learn' && this.screen==='progress' && this.progress.learn(value)){
       this.view.setMap(this.map(),this.progress.data.career);
-      this.audio.event('unlock');this.ui.refreshStation(value);this.ui.toastText(t('installed')+' · '+t('skill_'+value));
+      this.audio.event('unlock');this.ui.refreshPanel('#skill-'+value);this.ui.toastText(t('installed')+' · '+t('skill_'+value));
+    }
+    else if(name==='careerSection' && this.screen==='progress'){
+      const section=document.getElementById('career-'+value);
+      section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});
     }
     else if(name==='review' && this.screen==='progress' && this.progress.canPromote(value)){this.ui.review(value);}
     else if(name==='confirmPromotion' && this.screen==='progress' && this.ui.root.querySelector('.confirm-overlay [data-action="confirmPromotion"]')?.dataset.value===value && this.progress.promote(value)){
@@ -229,16 +233,16 @@ class App {
     else if(name==='photo'){this.show('photo');}
     else if(name==='hidePhoto')document.querySelector('#app').classList.toggle('photo-hidden');
     else if(name==='exitPhoto'){this.view.photoSubject=null;this.view.baseAngle=0;this.view.zoom=1;this.view.host.style.filter='';this.photoFilter=0;this.show('paused');}
-    else if(name==='challengeTab'){this.challengeTab=value;this.ui.render();}
-    else if(name==='claim'){const [id,kind]=value.split(':'),rank=this.progress.rank;if(this.progress.claim(id,kind)){this.audio.event('mission');this.view.event('reward');if(this.progress.rank>rank)this.ui.toastText(t('rankUp')+': '+t('rank'+this.progress.rank));}this.ui.render();}
-    else if(name==='map'){const m=INTERSECTIONS.find(m=>m.id===value);if(m&&this.progress.data.reputation>=m.unlock){this.progress.data.map=value;this.progress.save();this.view.setMap(m);this.demo=this.makeDemo();this.view.bind(this.demo);this.ui.render();}}
-    else if(name==='buy'){if(!this.progress.buy(value))this.ui.toast(this.progress.dirty?'saveUnavailable':'notEnough');else{this.audio.event('unlock');this.view.event('unlock');}this.ui.render();}
+    else if(name==='challengeTab'){this.challengeTab=value;this.ui.render();this.ui.root.querySelector('.tabs .active')?.focus();}
+    else if(name==='claim'){const [id,kind]=value.split(':'),rank=this.progress.rank;if(this.progress.claim(id,kind)){this.audio.event('mission');this.view.event('reward');if(this.progress.rank>rank)this.ui.toastText(t('rankUp')+': '+t('rank'+this.progress.rank));}this.ui.refreshPanel();}
+    else if(name==='map'){const m=INTERSECTIONS.find(m=>m.id===value);if(m&&this.progress.data.reputation>=m.unlock){this.progress.data.map=value;this.progress.save();this.view.setMap(m);this.demo=this.makeDemo();this.view.bind(this.demo);this.ui.refreshPanel('#career-district');}}
+    else if(name==='buy'){if(!this.progress.buy(value))this.ui.toast(this.progress.dirty?'saveUnavailable':'notEnough');else{this.audio.event('unlock');this.view.event('unlock');}this.ui.refreshPanel('#career-shop');}
     else if(name==='reset')this.ui.confirm(t('resetQuestion'),'confirmReset',t('delete'));
     else if(name==='confirmReset'){this.progress.reset();this.game=null;this.view.setMap(this.map(),this.progress.data.career);this.demo=this.makeDemo();this.view.bind(this.demo);this.language=this.platform.language();this.audio.apply(this.progress.data.settings);this.show('menu');this.ui.toast('resetDone');void this.platform.flush();}
   }
   setting(key,value) {
     this.progress.data.settings[key]=value;this.progress.save();this.audio.apply(this.progress.data.settings);
-    if(key==='language'){this.language=value;this.ui.render();}
+    if(key==='language'){this.language=value;this.ui.render();this.ui.root.querySelector('[data-setting="language"]')?.focus();}
     if(key==='quality')this.view.quality(value);
   }
   photoSetting(key,value) {if(key==='subject'){

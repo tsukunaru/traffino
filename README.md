@@ -62,6 +62,10 @@ npm run dev
 
 ## Скриншоты
 
+![Главное меню Traffino](screenshots/menu.webp)
+
+[Меню на телефоне](screenshots/menu-phone.webp) · [Настройки](screenshots/mixer.webp) · [Смены](screenshots/shifts.webp) · [Заказы](screenshots/district-jobs.webp) · [Разбор смены](screenshots/shift-review.webp)
+
 ![Ночная очередь у светофора](screenshots/night-traffic.webp)
 
 ![Портовый заказ у восточного причала](screenshots/dock-duty.webp)
@@ -74,7 +78,6 @@ npm run dev
 ![Столкновение на перекрёстке](screenshots/collision-scene.webp)
 
 ![Инструктаж Миро перед первой сменой](screenshots/mentor-briefing.png)
-![Главное меню Traffino](screenshots/menu.webp)
 ![Регулировщик подаёт сигнал](screenshots/officer.webp)
 ![Горожане у перехода](screenshots/residents.webp)
 ![Городской перекрёсток](screenshots/city.webp)

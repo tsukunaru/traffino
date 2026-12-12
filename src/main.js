@@ -2,7 +2,7 @@ import 'core-js/stable';
 import { IncidentReplay } from './replay.js';
 import { Simulation } from './simulation.js';
 import { updateConvoy } from './highway.js';
-import { BALANCE as B, INTERSECTIONS, CONTRACTS } from './config.js';
+import { BALANCE as B, INTERSECTIONS, CONTRACTS, SERVICE } from './config.js';
 import { PauseState, InputCommands } from './systems.js';
 import { Progress, parseSave, selectSave, futureSave } from './progress.js';
 import {desktopStorage} from './desktop-storage.js';
@@ -65,7 +65,7 @@ class App {
   }
   makeDemo() {
     const demo=new Simulation({map:this.map(),director:false,seed:731});
-    demo.elapsed=36;demo.signals[0]=demo.signals[2]=true;this.demoSpawn=-1;
+    demo.elapsed=demo.map.id==='fair'?94:36;demo.signals[0]=demo.signals[2]=true;this.demoSpawn=-1;
     ['taxi','van','bus','pizza'].forEach((kind,d)=>{demo.spawn(d,kind,0).s=5+d*3;});
     demo.tick(B.step);
     return demo;
@@ -140,7 +140,7 @@ class App {
   event(name,data) {
     this.audio.event(name,data);this.view?.event(name,data);
     if(name==='vehicleSpawned'){const fresh=!this.progress.data.collection[data.kind];this.progress.seen(data);if(fresh&&this.screen==='gameplay'){this.audio.event('unlock');this.ui.toastText(this.ui.t('newVehicle')+': '+this.ui.t(data.kind));}}
-    if(name==='orderDelivered')this.audio.event(this.game.mode==='nightRun'?'crewClear':this.game.mode==='schoolRun'?'bell':'cargo',data);
+    if(name==='orderDelivered')this.audio.event(this.game.mode==='nightRun'?'crewClear':['schoolRun','fairRun'].includes(this.game.mode)?'bell':'cargo',data);
     if(name==='classArrived'){this.audio.event('bell',data);this.ui.toast('classArrived');}
     if(name==='vehiclePassed')this.progress.passed(data);
     if(name==='dutyClosed') {
@@ -150,7 +150,7 @@ class App {
       if(coins)this.audio.event('reward');
     }
     if(name==='emergencyFailed')this.ui?.toast('emergencyFailed');
-    if(name==='tramCall')this.audio.event('bell',data);
+    if(name==='fairCall'||name==='tramCall')this.audio.event('bell',data);
     if(name==='tramPassed'||name==='tramMissed')this.ui.toast(name);
     if(name==='ferryCall')this.audio.event('eventWarning',this.game.highway);
     if(name==='liftRequested')this.audio.event('bell',this.game.highway);
@@ -253,7 +253,7 @@ class App {
     else if(name==='review' && this.screen==='progress' && this.progress.canPromote(value)){this.ui.review(value);}
     else if(name==='confirmPromotion' && this.screen==='progress' && this.ui.root.querySelector('.confirm-overlay [data-action="confirmPromotion"]')?.dataset.value===value && this.progress.promote(value)){
       this.ui.dismissConfirm();this.view.setMap(this.map(),this.progress.data.career);
-      this.audio.event('reward');this.ui.render();this.ui.toastText(t('certifiedNote')+' · '+t('grade'+this.progress.grade)+(this.progress.grade===2?' · '+t('unlocked')+' '+t('tramRun'):''));
+      this.audio.event('reward');this.ui.render();this.ui.toastText(t('certifiedNote')+' · '+t('grade'+this.progress.grade)+' · '+t('unlocked')+' · '+t(SERVICE.promotionJobs[this.progress.grade-1]));
     }
     else if(name==='postView' && this.screen==='progress'){
       this.view.inspectPost=true;this.view.zoom=4.8;this.view.baseAngle=-1.26;this.show('postView');this.ui.root.querySelector('button').focus();
@@ -300,15 +300,16 @@ class App {
   }
   photoSetting(key,value) {if(key==='subject'){
       this.view.photoSubject=value?PHOTO_SUBJECTS[value]:null;
-      this.view.zoom=[1,9,6,4,2.7,7,6.1][value];
+      this.view.zoom=[1,9,6,4,2.7,7,6.1,2.91,7.8][value];
       const bridge=this.game.highway;
       const streetAngle=bridge?((bridge.requested??bridge.blocked)===0?2.16:-.98):this.game.mode==='schoolRun'?-.72:.62;
       const crew=this.game.urgentVehicle;
       const crewAngle=crew?Math.atan2(crew.dx,crew.dz)+.45:0;
-      this.view.baseAngle=[0,this.view.heroAngle-.15,streetAngle,this.view.incidentAngle,this.game.map.lift?.74:.88,crewAngle>Math.PI?crewAngle-2*Math.PI:crewAngle,this.game.tram?.direction===2?1.82:-1.32][value];
+      this.view.baseAngle=[0,this.view.heroAngle-.15,streetAngle,this.view.incidentAngle,this.game.map.lift?.74:.88,crewAngle>Math.PI?crewAngle-2*Math.PI:crewAngle,this.game.tram?.direction===2?1.82:-1.32,.16,2.06][value];
       this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
     }else if(key==='filter'){this.photoFilter=value;this.view.host.style.filter=['','sepia(.15) saturate(1.12)','hue-rotate(12deg) saturate(.85)'][value]??'';}else if(key==='angle')this.view.baseAngle=value;else this.view.zoom=value;this.view.resize();}
   contextAction(){
+    if(this.game.mode==='fairRun'&&this.game.waitingPeople[0])return this.action('pedestrian',0);
     if(this.game.tram?.phase==='calling')return this.sendGesture({type:'tram'});
     if(this.game.highway?.calling)return this.sendGesture({type:'lift'});
     const car=this.game.detourOption()?.car;

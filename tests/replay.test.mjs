@@ -55,7 +55,7 @@ test('recorded orders, trams and pedestrians do not advance with the live shift'
 });
 
 test('recording does not change traffic, pay inputs or assignment outcomes',()=>{
-  for(const mode of ['schoolRun','dockRun','tramRun','rush']){
+  for(const mode of ['schoolRun','dockRun','tramRun','fairRun','rush']){
     const g=new Simulation({mode,seed:714}),control=new Simulation({mode,seed:714});
     g.recording=new IncidentReplay();
     playBot(g);playBot(control);

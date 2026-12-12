@@ -231,6 +231,19 @@ try {
     check('Windows tram protects the cross street',await evaluate('document.querySelectorAll(".road-control[aria-checked=true]").length===2 && document.querySelector("#road-3").getAttribute("aria-checked")==="false"'));
     await wait('document.querySelector("#road-3").getAttribute("aria-checked")==="true"');
     check('Windows credits the full tram before green',await evaluate('document.querySelector("#hud-objectives").textContent.includes("Вагоны в срок: 1/3")'));
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    const beforeFair=await evaluate(`(()=>{const f=window.traffinoProfile,s=JSON.parse(f.read(false));s.career.certified.push('survey');s.reputation=900;s.revision++;s.updatedAt=Date.now();f.write(false,JSON.stringify(s));return performance.timeOrigin;})()`);
+    await cdp('Page.reload');await wait(`performance.timeOrigin>${beforeFair}&&document.querySelector(".hero")`);
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
+    await click('[data-action="contract"][data-value="fairRun"]');
+    await wait('document.querySelector("#event-banner")?.classList.contains("calling")');
+    await click('#ped-0');await click('#road-2');
+    await wait('document.querySelector("#road-2.is-pending")');
+    check('visitors hold the south coach on Windows',await evaluate('document.querySelector("#road-2").getAttribute("aria-checked")==="false"'));
+    await wait('document.querySelector("#event-banner")?.textContent.includes("Посадка")');
+    check('no credit before every guest is seated',await evaluate('document.querySelector("#hud-objectives").textContent.includes("Рейсы в срок: 0/3")'));
+    await wait('document.querySelector("#hud-objectives")?.textContent.includes("Рейсы в срок: 1/3")');
+    check('first coach clears the park on Windows',await evaluate('document.querySelector("#road-2").getAttribute("aria-checked")==="true"'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {
@@ -451,7 +464,7 @@ try {
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
     await evaluate('window.solveDuty='+`(${playBot.toString()})`+';__traffino.progress.data.story.fill(1)');
     await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
-    check('all four dispatches fit side by side at 720p',await evaluate('new Set(Array.from(document.querySelectorAll(".contract-card"),card=>card.offsetTop)).size===1&&document.querySelector("[data-value=nightRun]").getBoundingClientRect().bottom<=innerHeight'));
+    check('all five dispatches fit side by side at 720p',await evaluate('new Set(Array.from(document.querySelectorAll(".contract-card"),card=>card.offsetTop)).size===1&&document.querySelector("[data-value=nightRun]").getBoundingClientRect().bottom<=innerHeight'));
     await shot('night-jobs','webp');await click('[data-action="contract"][data-value="nightRun"]');
     await evaluate(`(()=>{const a=__traffino,g=a.game;while(g.running&&g.elapsed<10.5)g.tick();a.ui.updateHUD();a.ui.toastElement.classList.remove('show');})()`);
     await wait('__traffino.view.phase.night>.95&&document.querySelector("#road-3.is-priority")');
@@ -585,7 +598,7 @@ try {
     const jobs=async()=>{await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');};
     const startJob=id=>click('[data-action="contract"][data-value="'+id+'"]');
     await jobs();
-    check('fresh profile can inspect all locked district jobs',await evaluate('document.querySelectorAll(".contract-card button:disabled").length===4'));
+    check('fresh profile can inspect all locked district jobs',await evaluate('document.querySelectorAll(".contract-card button:disabled").length===5'));
     await click('[data-action="back"]');await click('[data-action="continue"]');await enterShift();
     await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".results")');
     await click('[data-action="menu"]');await jobs();
@@ -720,6 +733,60 @@ try {
     await click('[data-action="back"]');await click('.promotion-ready');
     check('review shortcut opens the promotion terms without spending coins',await evaluate('document.activeElement.id==="career-gradeReview" && __traffino.progress.data.coins===40 && __traffino.progress.grade===0 && !document.querySelector("[data-action=review][data-value=board]").disabled'));
     check('ledger clean console',!errors.length);console.log('Ledger PASS: '+checks.length+' checks');
+  }else if(process.argv.includes('--fair')){
+    await wait('window.__traffino');
+    await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
+    await evaluate('__traffino.progress.data.story.fill(1);__traffino.progress.data.reputation=899;__traffino.progress.data.career.certified=["ledger","board"]');
+    await click('[data-action="progress"]');
+    check('funfair locked at 899 XP',await evaluate('document.querySelector("[data-value=fair]").disabled'));
+    await evaluate('__traffino.progress.data.reputation++;__traffino.ui.render()');
+    await click('[data-action="map"][data-value="fair"]');await click('[data-action="back"]');
+    check('funfair selection changes the live town',await evaluate('__traffino.demo.map.id==="fair"&&__traffino.view.map.id==="fair"'));
+    await sleep(420);await shot('fair-menu','webp');
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
+    check('district inspector required to run the coaches',await evaluate('document.querySelector("[data-value=fairRun]").disabled'));
+    await evaluate('__traffino.progress.data.career.certified.push("survey");__traffino.ui.render()');
+    await sleep(220);await shot('fair-jobs','webp');
+    check('all five jobs fit on desktop',await evaluate('[...document.querySelectorAll(".contract-card .primary")].every(b=>b.getBoundingClientRect().right<=innerWidth&&b.getBoundingClientRect().bottom<=innerHeight)'));
+    await click('[data-action="contract"][data-value="fairRun"]');
+    await wait('document.querySelector("#event-banner")?.classList.contains("calling")');
+    await shot('fair-call','webp');
+    for(const [w,h] of [[320,568],[568,320],[390,844]]){
+      await viewport(w,h);await sleep(130);
+      check('park board clear of clock '+w,await evaluate('(()=>{const clock=document.querySelector(".duty-readout").getBoundingClientRect(),board=document.querySelector("#event-banner").getBoundingClientRect();return board.left>=0&&board.right<=innerWidth&&(clock.right<=board.left||clock.bottom<=board.top)})()'));
+    }
+    await viewport(1280,720);
+    const key=async code=>{for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code});};
+    await key('KeyR');await key('KeyS');
+    await wait('__traffino.game.escort&&__traffino.game.handoff===2&&__traffino.game.crossingOccupied(0)');
+    check('south waits for all three visitors',await evaluate('!__traffino.game.signals.some(Boolean)&&__traffino.game.people.filter(p=>p.active).length===3'));
+    await evaluate(`(()=>{const a=__traffino,g=a.game;while(g.running&&!g.stats.boarded&&g.elapsed<24)g.tick();a.view.effects.forEach(p=>p.life=0);a.action("pause");a.action("photo");})()`);
+    check('coach has opened its door at the stop',await evaluate('__traffino.game.orders[0].boarded===1&&__traffino.game.signals[2]&&__traffino.game.stats.onSchedule===0'));
+    const photo=async (id,name)=>{
+      await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='${id}';s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.003&&Math.abs(__traffino.view.cameraAngle-__traffino.view.baseAngle-.42)<.003');
+      await click('[data-action="hidePhoto"]');await sleep(250);await shot(name,'webp');
+      await evaluate('document.querySelector("[data-action=hidePhoto]").click()');
+    };
+    await photo(8,'fair-boarding');await photo(7,'fair-wheel');
+    check('photographs freeze the boarding line',await evaluate('__traffino.game.stats.boarded===1&&__traffino.view.photoSubject==="wheel"'));
+    await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
+    await evaluate('(()=>{const g=__traffino.game;while(g.running&&g.elapsed<24)g.tick()})()');
+    await wait('__traffino.game.stats.onSchedule===1');
+    check('coach credited at exit',await evaluate('__traffino.game.stats.boarded===3&&__traffino.game.stats.pedestrians===3'));
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');
+    check('quitting after a full coach pays nothing',await evaluate('__traffino.reward.coins===0'));
+    await click('[data-action="retry"]');
+    await evaluate('solveDuty(__traffino.game,g=>g.elapsed>=69)');
+    await sleep(160);await shot('fair-night','webp');
+    await click('[data-action="pause"]');await click('[data-action="photo"]');
+    await photo(7,'fair-evening');await photo(0,'fair-district');
+    const preview=await evaluate(`(()=>{const a=__traffino,v=a.view;v.render(a.game,0,a.viewSettings());const c=document.createElement('canvas');c.width=420;c.height=252;const ctx=c.getContext('2d');ctx.fillStyle='#59456d';ctx.fillRect(0,0,420,252);ctx.drawImage(v.canvas,0,0,420,252);return c.toDataURL('image/webp',.93);})()`);
+    await writeFile('artifacts/fair-preview.webp',Buffer.from(preview.split(',')[1],'base64'));
+    await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
+    await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".results")');
+    check('signed fair shift records its fee and at least three groups',await evaluate('__traffino.reward.fee===36&&__traffino.progress.data.journal[0].job==="fairRun"&&__traffino.progress.data.totals.boarded>=12'));
+    check('clean fair console',!errors.length);console.log('Funfair PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--tram')){
     await wait('window.__traffino');
     await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
@@ -926,6 +993,7 @@ try {
     }
     check('wind and bobbing move on the simulation clock and respect reduced motion',await evaluate(`(()=>{
       const a=__traffino,v=a.view,g=a.game,was=v.reducedMotion,start=g.time;
+      v.setMap(${JSON.stringify(INTERSECTIONS.find(m=>m.id==='harbor'))});
       const sample=(t,still)=>{
         g.time=t;v.reducedMotion=still;v.render(g,.016,a.viewSettings());
         return v.movingScenery.map(({batch,index,bob})=>batch.instanceMatrix.array[index*16+(bob?13:12)]);
@@ -954,7 +1022,7 @@ try {
     await shot('station-detail');
     await evaluate('__traffino.action("back");__traffino.show("photo")');
     check('low quality reduces triangles',budgets[0].triangles<budgets[1].triangles);
-    const memory=await evaluate(`(()=>{const a=__traffino,v=a.view,g=a.game,maps=${JSON.stringify(INTERSECTIONS)};v.currentZoom=v.zoom=1;v.cameraAngle=.42;v.baseAngle=0;v.setProjection();v.vehiclePreviews();const counts=[];for(let i=0;i<24;i++){v.setMap(maps[i%2]);v.render(g,.016,a.viewSettings());if(i%2)counts.push({...v.renderer.info.memory});}return counts;})()`);check(`district swaps and previews keep GPU resources bounded: ${JSON.stringify([memory[0],memory.at(-1)])}`,memory.at(-1).geometries<=memory[0].geometries+1&&memory.at(-1).textures<=memory[0].textures+1);
+    const memory=await evaluate(`(()=>{const a=__traffino,v=a.view,g=a.game,maps=${JSON.stringify(INTERSECTIONS)};v.currentZoom=v.zoom=1;v.cameraAngle=.42;v.baseAngle=0;v.setProjection();v.vehiclePreviews();const counts=[];for(let i=0;i<24;i++){v.setMap(maps[i%maps.length]);v.render(g,.016,a.viewSettings());if(i%maps.length===maps.length-1)counts.push({...v.renderer.info.memory});}return counts;})()`);check(`district swaps and previews keep GPU resources bounded: ${JSON.stringify([memory[0],memory.at(-1)])}`,memory.at(-1).geometries<=memory[0].geometries+1&&memory.at(-1).textures<=memory[0].textures+1);
     check('audio unlocked from input',await evaluate('__traffino.audio.ctx?.state==="running"'));await evaluate('__traffino.externalPause("focus",true)');await sleep(100);check('all audio suspended on focus loss',await evaluate('__traffino.audio.ctx.state==="suspended"'));
     check('art no console exceptions',!errors.length);await writeFile('artifacts/visual-report.json',JSON.stringify({checks,budgets,errors,environment:renderEnvironment},null,2));console.log('Visual PASS: '+checks.length+' checks');
   }else{

@@ -352,5 +352,23 @@ Object.assign(strings.en,{
 });
 Object.assign(strings.ru,{scene_collision:'Столкновение',scene_jam:'Затор',scene_pedestrian:'На переходе',watchIncident:'Смотреть повтор',incidentTime:'Время до происшествия',ranRed:'На красный',entered:'На зелёный'});
 Object.assign(strings.en,{scene_collision:'Collision',scene_jam:'Gridlock',scene_pedestrian:'Crosswalk',watchIncident:'Watch replay',incidentTime:'Time before incident',ranRed:'Ran red',entered:'On green'});
+Object.assign(strings.ru,{
+  gradeReward:'Новый заказ',fair:'Луна-парк',wheel:'Колесо обозрения',platform:'Посадка в автобус',boarded:'Пассажиры',
+  fairRun:'После ярмарки',fairLock:'Нужен инспектор округа',
+  fairRunBrief:'Переведи троих гостей по северной зебре. Выпусти автобус с ромбом. Он заберёт группу и должен уехать с карты в срок.',
+  fairStart:'Гости у зебры',fairHint:'Нажми на северную зебру или {key}. Машины остановятся.',
+  fairDrain:'Освобождаем зебру',fairWalk:'Гости переходят',fairQueue:'Выбери въезд. Он откроется после перехода.',
+  fairPath:'Идут к остановке',fairReady:'На остановке',fairNext:'Новая группа через',fairWait:'Автобус ждёт',fairBoard:'Посадка',fairFull:'Группа в салоне',
+  coach_fair:'Дай гостям перейти заранее. Пока они идут, выбери въезд с ромбом. После посадки оставь автобусу ещё четыре секунды на выезд.'
+});
+Object.assign(strings.en,{
+  gradeReward:'New assignment',fair:'Funfair',wheel:'Ferris wheel',platform:'Bus stop',boarded:'Passengers',
+  fairRun:'After the fair',fairLock:'District inspector required',
+  fairRunBrief:'Guide three guests across the north crossing. Release the marked coach. It must collect the group and leave the map on time.',
+  fairStart:'Guests waiting',fairHint:'Tap the north crossing or press {key} to stop traffic.',
+  fairDrain:'Clearing crossing',fairWalk:'Guests crossing',fairQueue:'Pick an approach. It opens after the group crosses.',
+  fairPath:'Walking to stop',fairReady:'At the stop',fairNext:'Next group in',fairWait:'Coach waiting',fairBoard:'Boarding',fairFull:'All aboard',
+  coach_fair:'Send guests across early. Queue the marked approach as they cross. Allow four seconds after boarding for the coach to leave.'
+});
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}
 

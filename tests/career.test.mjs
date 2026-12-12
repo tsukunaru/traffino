@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Progress, freshSave, parseSave, SAVE_KEY } from '../src/progress.js';
 import { Simulation } from '../src/simulation.js';
 import { overlaps } from '../src/routes.js';
-import { BALANCE, SERVICE, CONTRACTS, TRAM, HOIST_SECONDS, STORY, INTERSECTIONS } from '../src/config.js';
+import { BALANCE, SERVICE, CONTRACTS, TRAM, FAIR, HOIST_SECONDS, STORY, INTERSECTIONS } from '../src/config.js';
 import { playBot } from './bot.mjs';
 
 test('school patrol waits for the tail and credits the same pupils only at the door',()=>{
@@ -38,6 +38,9 @@ test('district timetables pay only signed contracts and keep the home district',
   p.data.reputation++;
   assert.equal(p.canTakeContract('tramRun'),false);
   p.data.career.certified=['board','ledger'];
+  p.data.reputation=900;
+  assert.equal(p.canTakeContract('fairRun'),false);
+  p.data.career.certified.push('survey');
   for(const [mode,job] of Object.entries(CONTRACTS)){
     assert.ok(p.canTakeContract(mode));p.start();
     const opening=p.data.coins,g=new Simulation({mode,seed:job.seed});
@@ -431,6 +434,61 @@ test('reloading a journal entry reproduces the opening traffic in every assignme
     game.end('quit');p.finish(game);p.data=parseSave(JSON.stringify(p.data));
     assert.deepEqual(opening(new Simulation({...p.replay(0),skills})),initial);
   }
+});
+
+test('fair escort drains the crossing, queues a green and boards three passengers in order',()=>{
+  const g=new Simulation({mode:'fairRun',director:false,seed:183});
+  const lead=g.spawn(2,'truck',0);
+  g.command({type:'toggle',direction:2});
+  while(g.running&&!lead.committed)g.tick();
+  const request=()=>g.command({type:'pedestrian',direction:0});
+  request();g.tick();
+  assert.ok(g.escort&&!g.signals.some(Boolean)&&g.waitingPeople[0]===FAIR.group);
+  g.command({type:'stopAll'});assert.ok(!g.escort);
+  request();request();g.command({type:'toggle',direction:2});
+  const o=g.orders[0];
+  let last=0;
+  while(g.running&&g.elapsed<29&&o.status!=='delivered'){
+    g.tick();
+    if(g.stats.pedestrians<FAIR.group)assert.ok(!g.signals.some(Boolean));
+    if(g.stats.pedestrians&&g.crossingOccupied(0))assert.equal(g.pendingGreen,2);
+    if(g.stats.boarded!==last){
+      assert.equal(g.stats.boarded,++last);
+      const bus=g.vehicles.find(v=>v.active&&v.order===o);
+      assert.ok(bus&&bus.speed===0&&Math.abs(bus.z+FAIR.stop)<.02);
+      assert.equal(g.stats.onSchedule,0);
+      assert.ok(g.people.filter(p=>p.active).every(p=>p.slot>=last));
+    }
+  }
+  assert.ok(g.signals[2]&&!g.escort);
+  assert.equal(last,FAIR.group);assert.equal(g.stats.onSchedule,1);
+  assert.equal(o.status,'delivered');
+});
+
+test('a late coach finishes boarding, leaves without credit and does not lose the next group',()=>{
+  const g=new Simulation({mode:'fairRun',director:false,seed:184});
+  g.command({type:'toggle',direction:2});
+  while(g.elapsed<20.2)g.tick();
+  assert.ok(g.orders[0].atStop);
+  g.command({type:'pedestrian',direction:0});
+  const bus=g.vehicles.find(v=>v.order===g.orders[0]);
+  while(g.elapsed<39&&bus.active){
+    g.tick();
+    if(!bus.order.closeAt||g.time<bus.order.closeAt+FAIR.doorTime)assert.equal(bus.speed,0);
+  }
+  assert.equal(g.orders[0].status,'missed');assert.equal(g.stats.onSchedule,0);
+  assert.ok(!bus.active);assert.equal(g.stats.boarded,3);assert.equal(g.waitingPeople[0],3);
+  assert.equal(g.pedestrianHead[0],3);
+});
+
+test('the inspector earns the tight fair premium only after the fourth full coach exits',()=>{
+  const g=new Simulation({mode:'fairRun',seed:184,skills:['volume'],tightPlan:true});
+  playBot(g);assert.equal(g.stats.onSchedule,4);assert.equal(g.stats.boarded,12);
+  assert.ok(g.orders.every(o=>o.boarded===FAIR.group&&o.status==='delivered'));
+  const p=new Progress();p.start();
+  const r=p.finish(g);assert.equal(r.fee,36);assert.equal(r.plan,SERVICE.planBonus);
+  assert.equal(p.finish(g),r);assert.equal(p.data.coins,r.coins);
+  assert.equal(parseSave(p.data).totals.boarded,12);
 });
 
 test('the tram waits for a turning truck, protects both tracks and releases a single queued road',()=>{

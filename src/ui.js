@@ -1,4 +1,4 @@
-import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, timetableQuota, timetable } from './config.js';
+import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, FAIR, timetableQuota, timetable } from './config.js';
 import { ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, insideWorkZone } from './highway.js';
 import { MUSIC } from './sound.js';
 import { medalGaps } from './systems.js';
@@ -18,7 +18,7 @@ export function icon(name,dialogue=false) {
   const i=art[name];
   return `<i aria-hidden="true" class="art-icon${i>=16?' art-controls':''}" style="background-position:${i%4*100/3}% ${Math.floor(i%16/4)*100/3}%"></i>`;
 }
-export const PHOTO_SUBJECTS=['district','officer','street','incident','quay','crewFocus','tram'];
+export const PHOTO_SUBJECTS=['district','officer','street','incident','quay','crewFocus','tram','wheel','platform'];
 export class UI {
   constructor(app) {this.app=app;this.root=document.querySelector('#ui');this.toastElement=document.querySelector('#toast');this.selectedSkills={};this.hudRefs=null;this.lastAnnouncement='';this.root.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b&&!b.disabled)app.action(b.dataset.action,b.dataset.value,b);});this.root.addEventListener('input',e=>{if(e.target.matches('.mixer input[type=range]')){const percent=Math.round(e.target.value*100)+'%';e.target.nextElementSibling.value=percent;e.target.style.setProperty('--level',percent);}if(e.target.dataset.setting)app.setting(e.target.dataset.setting,e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?Number(e.target.value):e.target.value);if(e.target.dataset.photo)app.photoSetting(e.target.dataset.photo,Number(e.target.value));});}
   get t() {return translator(this.app.language);}
@@ -29,7 +29,7 @@ export class UI {
       if(!stats)return label+': '+target;
       const actual=stat==='northConvoy'||stat==='southConvoy'?stats[stat]:Math.min(stats[stat],target);
       if(level.perfect&&stats[stat]>target)return label+' '+stats[stat]+'/'+level.runs.length+' ✓';
-      if((crews||level.vehicle==='tram'&&stat==='onSchedule')&&stats[stat]>target)return label+': '+stats[stat]+'/'+level.runs.length;
+      if((crews||['tram','tourist'].includes(level.vehicle)&&stat==='onSchedule')&&stats[stat]>target)return label+': '+stats[stat]+'/'+level.runs.length;
       return label+': '+actual+'/'+target;
     }).join(' · ');
   }
@@ -42,7 +42,7 @@ export class UI {
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
     else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1><p>${t('pauseHint')}</p>${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
-    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${icon('camera')}${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer','street',...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'||a.view.map.lift?['quay']:[]),...(a.game.urgentVehicle?['crewFocus']:[]),...(a.game.tram?['tram']:[])].map(k=>`<option value="${PHOTO_SUBJECTS.indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='quay'&&a.view.map.lift?'ferry':k==='street'&&a.game.highway?'bridgePost':k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
+    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${icon('camera')}${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer','street',...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'||a.view.map.lift?['quay']:[]),...(a.game.urgentVehicle?['crewFocus']:[]),...(a.game.tram?['tram']:[]),...(a.view.map.id==='fair'?['wheel']:[]),...(a.game.mode==='fairRun'?['platform']:[])].map(k=>`<option value="${PHOTO_SUBJECTS.indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='quay'&&a.view.map.lift?'ferry':k==='street'&&a.game.highway?'bridgePost':k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
     else if(a.screen==='dispatch'||a.screen==='riverBrief')this.root.innerHTML=this.dispatch(a.screen==='riverBrief');
@@ -83,7 +83,7 @@ export class UI {
       const images=this.app.view.vehiclePreviews(Object.values(CONTRACTS).map(job=>job.vehicle),true);
       return tabs+`<div class="contract-list">${Object.entries(CONTRACTS).map(([id,job])=>{
         const district=INTERSECTIONS.find(m=>m.id===job.district),open=p.canTakeContract(id);
-        const lock=id==='tramRun'&&p.grade<2?t('tramLock'):id==='nightRun'?t('nightLock'):!p.endlessUnlocked?t('unlockEndless'):t('locked')+' · '+district.unlock+' XP';
+        const lock=id==='fairRun'&&p.grade<3?t('fairLock'):id==='tramRun'&&p.grade<2?t('tramLock'):id==='nightRun'?t('nightLock'):!p.endlessUnlocked?t('unlockEndless'):t('locked')+' · '+district.unlock+' XP';
         return `<article class="contract-card"><header><span>${t(district.id)}</span><b>${job.duration} ${t('seconds')}</b></header>
           <div class="contract-art"><img src="${images[job.vehicle]}" width="160" height="110" alt=""></div><h2>${t(id)}</h2><p>${t(id+'Brief')}</p>
           <p class="contract-quota">${t('assignmentCars').replace('{n}',job.goal)} ${this.objectives(job)}</p>
@@ -122,7 +122,7 @@ export class UI {
       <div class="flow-box" role="switch" tabindex="0" data-action="routes" aria-checked="${this.app.view.showRoutes}" aria-keyshortcuts="V" title="${t('routes')} · V"><span>${t('flow')}</span><strong id="hud-flow">×1.0</strong><div class="flow-track"><i id="flow-fill"></i></div></div>
       <div class="time-box" role="button" tabindex="0" data-action="pause" aria-keyshortcuts="Escape" title="${t('pause')} · Esc"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div>
     </div></header>
-    <div id="event-banner" role="status"${g.map.lift||g.tram?' class="river-board"':''}></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside>
+    <div id="event-banner" role="status"${g.map.lift||g.tram||g.mode==='fairRun'?' class="river-board"':''}></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside>
     <div class="road-controls">${DIRS.map((d,i)=>`
       <div class="road-control" id="road-${i}" role="switch" tabindex="0" data-action="toggle" data-value="${i}" aria-keyshortcuts="${['W ArrowUp','D ArrowRight','S ArrowDown','A ArrowLeft'][i]}">
         <span class="lane-key" aria-hidden="true"><kbd>${['W','D','S','A'][i]}</kbd><b class="compass">${t(d).slice(0,1)}</b></span>
@@ -160,6 +160,8 @@ export class UI {
       wreck=g.vehicles.find(car=>car.active&&car.crashLeft>0);
     const banner=r['event-banner'],emergency=g.urgentVehicle;
     let message='';
+    const fair=g.mode==='fairRun',call=fair&&g.waitingPeople[0]&&!g.escort;
+    if(fair)banner.classList.toggle('calling',Boolean(call&&!wreck));
     if(g.tram)banner.classList.toggle('calling',g.tram.phase==='calling'&&!runner&&!wreck);
     if(runner) message=t(DIRS[runner.direction])+' · '+(runner.committed?t('runnerCrossing'):t('runnerStop')+' · '+Math.max(0,Math.ceil(runner.runnerAt-g.time))+t('seconds'));
     else if(wreck) message=t('wreckClearing')+' · '+t(DIRS[wreck.direction])+' · '+Math.ceil(wreck.crashLeft)+t('seconds');
@@ -173,6 +175,19 @@ export class UI {
       }else if(car.release){
         message=t(car.phase==='clearing'?'tramDrain':'tramPassing')+' · '+Math.max(0,Math.ceil(order.due-g.elapsed))+' '+t('seconds')+'\n'+(g.handoff===null?t('tramChoose'):t('queuedGreen')+' · '+t(DIRS[g.handoff]));
       }else message=order?t('tram')+' · '+t(DIRS[order.direction])+' · '+Math.max(0,Math.ceil(order.at-g.elapsed))+' '+t('seconds'):t('scheduleClosed');
+    }
+    else if(fair){
+      const o=g.orders.find(o=>o.status==='enroute'||o.status==='scheduled');
+      if(!o)message=t('scheduleClosed')+' · '+g.stats.onSchedule+'/'+g.orders.length;
+      else {
+        const d=t(DIRS[o.direction]),key=this.app.padButtons?'X':'R';
+        const eta=Math.max(0,Math.ceil(o.at-g.elapsed)),left=Math.ceil(o.due-g.elapsed);
+        const queue=g.handoff===null?'': ' → '+t(DIRS[g.handoff]);
+        const group=call?t('fairStart')+' · '+key:g.escort?t(g.waitingPeople[0]?'fairDrain':'fairWalk')+queue
+          :o.closeAt?t('fairFull'):o.openAt?t('fairBoard')+' '+o.boarded+'/'+FAIR.group:o.atStop?t('fairWait')
+          :o.called?t(g.people.some(p=>p.active&&!p.waiting)?'fairPath':'fairReady'):t('fairNext')+' '+Math.max(0,Math.ceil(o.at-FAIR.lead-g.elapsed))+' '+t('seconds');
+        message=group+'\n◆ '+d+' · '+t(eta?'jobArrival':'jobDeadline')+' '+(eta||left)+' '+t('seconds');
+      }
     }
     else if(g.mode==='nightRun'){
       const next=g.orders.find(o=>o.status==='enroute'&&o!==emergency?.order)??g.orders.find(o=>o.status==='scheduled');
@@ -239,12 +254,15 @@ export class UI {
       title=t(g.highway.resume?'prepareRoad':g.highway.calling?'callLift':'twoGreens');
       tip=t(g.highway.resume?'prepareHint':g.highway.calling?'liftHint':'twoGreensHint').replace('{key}',this.app.padButtons?'X':'R');
     }
+    if(call){title=t('fairStart');tip=t('fairHint').replace('{key}',this.app.padButtons?'X':'R');}
+    if(g.escort){title=t('fairWalk');tip=t('fairQueue');}
     if(g.tram?.phase==='calling'){
       title=t('tramCall');tip=t('tramHint').replace('{key}',this.app.padButtons?'X':'R');
     }
     if(aim?.type==='stopAll'){title=t('allStop');tip=t('stopHint');}
     else if(aim?.type==='pedestrian'){title=t('pedButton')+' · '+t(DIRS[d]);tip=t('zebraHint');}
     else if(detour&&(!aim||aim.type==='detour')){title=flag.getAttribute('aria-label');tip=t('detourHint');}
+    else if(g.escort&&aim){title=t(DIRS[d])+' · '+t('queuedGreen');tip=t('fairQueue');}
     else if(g.tram?.release&&d%2){title=t(DIRS[d])+' · '+t('queuedGreen');tip=t('tramWait');}
     else if(aim&&aim.type!=='detour'&&aim.type!=='lift'&&aim.type!=='tram'){
       const closing=aim.type==='close'||aim.type==='toggle'&&(g.signals[d]||g.greenQueued(d));
@@ -304,7 +322,7 @@ export class UI {
     r.mentor.hidden=!teaching&&!school;
     if(school){
       const cue=g.people.some(p=>p.active&&!p.schoolStep&&g.isPupil(p.appearance))?'schoolWalk'
-        :g.pedestrianHead[0]<3?(g.schoolCrossingBusy?'schoolWait':'schoolReady'):'schoolPath';
+        :g.pedestrianHead[0]<3?(g.northCrossingBusy?'schoolWait':'schoolReady'):'schoolPath';
       const line=r.mentor.querySelector('strong');
       if(line.textContent!==t(cue)){
         line.textContent=t(cue);
@@ -385,7 +403,7 @@ export class UI {
         const n=g.stats[stat]??0,met=n>=target;
         return `<li class="${met?'met':'short'}"><span aria-hidden="true">${met?'✓':'−'}</span><span>${t(stat==='passed'?'vehicles':stat)}</span><b>${n} / ${target}</b></li>`;
       }).join('')+'</ul>';
-      line=t('coach_'+(g.tram&&missed==='onSchedule'?'tram':SAILINGS[missed]?'cargo':['northConvoy','southConvoy'].includes(missed)?'convoy':missed));
+      line=t('coach_'+(g.mode==='fairRun'&&missed==='onSchedule'?'fair':g.tram&&missed==='onSchedule'?'tram':SAILINGS[missed]?'cargo':['northConvoy','southConvoy'].includes(missed)?'convoy':missed));
       const order=g.orders?.find(o=>o.status==='missed'&&(missed==='onSchedule'||o.sailing===missed));
       if(order)line+=' '+t('reviewMissedRun').replace('{road}',t(DIRS[order.direction])).replace('{clock}',clock(g.duration-order.due));
     }else if(g.reason==='jam'){
@@ -507,7 +525,7 @@ export class UI {
       <div class="service-facts"><div><b>◈ ${p.payRate}</b><small>${t('payEach')}</small></div><div><b>${term.served}${target?` <em>/ ${target}</em>`:''}</b><small>${t('serviceCount')}</small></div></div></div>
       ${this.button(t('postTour'),'postView','','post-tour',false,'camera')}</div>
       ${this.goalCard()}<div class="talent-title"><h2>${t('readyToEquip')}</h2><nav>${['journal','gradeReview','district','shop'].map((key,i)=>this.button(t(key),'careerSection',key,key==='gradeReview'&&p.promotionReady?'promotion-ready':'',false,['ledger','star','survey','progress'][i])).join('')}</nav></div><div class="skill-tree">${branches}</div><section class="review-card" id="career-gradeReview" tabindex="-1"><span class="dispatch-kicker">${t('gradeReview')}</span><h2>${t('grade'+(target?p.grade+1:p.grade))}</h2>
-      <p>${t(target?'gradeInstruction':'finalGrade')}</p>${target?`<progress value="${term.served}" max="${target}" aria-label="${t('serviceCount')}"></progress>
+      <p>${t(target?'gradeInstruction':'finalGrade')}</p>${target?`<strong>${t('gradeReward')} · ${t(SERVICE.promotionJobs[p.grade])}</strong><progress value="${term.served}" max="${target}" aria-label="${t('serviceCount')}"></progress>
       <div class="cert-options">${TRAINING.filter(skill=>!skill.requires.length&&!term.certified.includes(skill.id)).map(skill=>this.button(t('certify')+' · '+t('skill_'+skill.id),'review',skill.id,'',!p.canPromote(skill.id))).join('')}</div>`:''}</section>`;
   }
   inspectSkill(id) {
@@ -523,13 +541,13 @@ export class UI {
   }
   review(root) {
     const t=this.t, p=this.app.progress;
-    const lines=[[t('keptSkill'),t('skill_'+root)],[t('newPay'),'◈ '+p.rateAfterPromotion(root)],[t('resetBalance'),'◈ '+p.data.coins+' → 0']];
+    const lines=[[t('keptSkill'),t('skill_'+root)],[t('gradeReward'),t(SERVICE.promotionJobs[p.grade])],[t('newPay'),'◈ '+p.rateAfterPromotion(root)],[t('resetBalance'),'◈ '+p.data.coins+' → 0']];
     const detail=`<dl class="promotion-terms">${lines.map(([title,value])=>`<div><dt>${title}</dt><dd>${value}</dd></div>`).join('')}</dl><p>${t('termReset')}</p>`;
     this.confirm(t('grade'+(p.grade+1)),'confirmPromotion',t('signReview'),root,detail);
   }
   progress() {
     const a=this.app,s=a.progress.data,t=this.t,rank=a.progress.rank;
-    return `${this.station()}${this.journal()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid">${INTERSECTIONS.map(m=>`<article><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p><div class="choice-grid cosmetics">${COSMETICS.map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights','sailings','alongside'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
+    return `${this.station()}${this.journal()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid">${INTERSECTIONS.map(m=>`<article><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p><div class="choice-grid cosmetics">${COSMETICS.map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights','sailings','alongside','boarded'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
   }
   settings() {
     const t=this.t,s=this.app.progress.data.settings;return `<div class="settings-list">

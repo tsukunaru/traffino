@@ -1,8 +1,10 @@
-import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, TRAM, SCHOOL_PATH, HOIST_SECONDS, timetable } from './config.js';
+import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, TRAM, FAIR, SCHOOL_PATH, HOIST_SECONDS, timetable } from './config.js';
 import { makeRoutes, conflictMatrix, sample, overlaps, rotate } from './routes.js';
 import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from './systems.js';
 
 import { HIGHWAY, ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, requestLift, highwayIncident, highwayRoute, selectConvoy, updateConvoy, bridgeHoldsQueue } from './highway.js';
+
+const onCrosswalk=p=>p.active&&!p.schoolStep&&p.platform==null;
 
 export class Simulation {
   constructor({ mode='endless', shift=0, map=INTERSECTIONS[0], seed, emit=()=>{}, director=true, skills=[], radio=skills.includes('radio'), survey=skills.includes('survey'), crew=skills.includes('crew'), incident='repair', tightPlan=false } = {}) {
@@ -37,7 +39,7 @@ export class Simulation {
     this.queues=Array.from({length:4},()=>({count:0,length:0,average:0,longest:0,jam:0}));
     this.lanes=Array.from({length:4},()=>[]); this.grid=Array.from({length:144},()=>[]);
     this.waitingPeople=[0,0,0,0];this.pedestrianHead=[0,0,0,0]; this.pedClock=8; this.eventClock=B.eventInterval-SERVICE.warningLead;
-    this.time=0; this.elapsed=0; this.day=1; this.timeOfDay=mode==='nightRun'?.88:.22; this.flow=1; this.running=true; this.director=director;
+    this.time=0; this.elapsed=0; this.day=1; this.timeOfDay=mode==='nightRun'?.88:mode==='fairRun'?.71:.22; this.flow=1; this.running=true; this.director=director;
     this.trafficProfile={};this.spawnClock=1; this.serial=0; this.event=null; this.tutorial=mode==='story'&&shift===0 ? 0 : 4;
     this.densityScale=1; this.invulnerable=false; this.guaranteed=false;
     this.stats={score:0,playTime:0,day:1,passed:0,cars:0,buses:0,emergencyPassed:0,emergencyFailed:0,pedestrians:0,collisions:0,jams:0,maxFlow:1,averageWait:0,totalWait:0,longestWait:0,longestQueue:0,rushHours:0,eventsCompleted:0,nights:0,cleanShifts:0};
@@ -48,6 +50,7 @@ export class Simulation {
       this.tram={phase:'idle',trip:0,direction:0,terminal,x:0,z:-terminal,speed:0};
       this.stats.alongside=0;
     }
+    if(mode==='fairRun'){this.waitingPeople[0]=FAIR.group;this.stats.boarded=0;}
     if(mode==='schoolRun'){this.waitingPeople[0]=3;this.stats.pupils=0;}
     if(mode==='dockRun'){this.stats.gullCargo=0;this.stats.waveCargo=0;this.craneFreeAt=0;}
     // Rush Hour rewards clearing every approach between collisions.
@@ -80,7 +83,7 @@ export class Simulation {
   }
   handoffBusy(direction){
     return this.vehicles.some(v=>v.active&&v.direction!==direction&&v.committed&&v.s-v.length/2<=v.route.exitS+1.6)
-      ||this.people.some(p=>p.active&&!p.schoolStep);
+      ||this.people.some(onCrosswalk);
   }
   command({type,direction}) {
     if (!this.running) return;
@@ -91,7 +94,15 @@ export class Simulation {
       return;
     }
     if(type==='lift')return requestLift(this);
+    if(type==='pedestrian'&&this.mode==='fairRun'&&direction===0){
+      if(this.waitingPeople[0]&&!this.escort){
+        this.command({type:'stopAll'});
+        this.escort=true;
+      }
+      return;
+    }
     if (type === 'stopAll') {
+      if(this.escort&&this.waitingPeople[0])this.escort=false;
       this.highway?.resume?.fill(false);
       this.tram?.release?.fill(false);
       this.handoff=null;
@@ -121,6 +132,10 @@ export class Simulation {
       if(this.tutorial===1 && this.stats.passed===0 && this.signals[0]) return;
       // A sweep is a deliberate state, even if a convoy is already queued.
       const selected=this.signals[direction]||this.greenQueued(direction);
+      if(this.escort){
+        if(type!=='close'||selected)this.handoff=type==='direct'||type==='toggle'&&!selected?direction:null;
+        return;
+      }
       if(this.tram?.release){
         // Cross traffic may queue one exit from the protected phase, never enter it.
         if(direction%2){
@@ -236,7 +251,7 @@ export class Simulation {
     this.recording?.capture(this);
     this.time+=dt; this.stats.playTime=this.time;if(this.tutorial>=3)this.elapsed+=dt;
     const oldDay=this.day, oldPhase=this.timeOfDay;
-    const cycle=this.mode==='nightRun'?.88+this.elapsed/300:this.elapsed/B.dayDuration+.22;
+    const cycle=this.mode==='nightRun'?.88+this.elapsed/300:this.mode==='fairRun'?.71+this.elapsed/600:this.elapsed/B.dayDuration+.22;
     this.day=1+Math.floor(cycle); this.timeOfDay=cycle%1; this.stats.day=this.day;
     if(this.day>oldDay) { this.stats.nights++; this.stats.score+=B.score.day; this.emit('day',{day:this.day}); }
     if((oldPhase<.36&&this.timeOfDay>=.36)||(oldPhase<.70&&this.timeOfDay>=.70))this.stats.rushHours++;
@@ -247,7 +262,11 @@ export class Simulation {
     if(this.director&&this.tutorial>=3)this.updateDirector(dt);
     this.updateEvent(dt);
     if(this.highway)updateConvoy(this,dt);
-    if(this.handoff!==null&&!this.tram?.release&&!this.handoffBusy(this.handoff)){
+    if(this.escort){
+      if(this.waitingPeople[0]&&!this.northCrossingBusy)this.cross(0);
+      if(!this.waitingPeople[0]&&!this.crossingOccupied(0))this.escort=false;
+    }
+    if(!this.escort&&this.handoff!==null&&!this.tram?.release&&!this.handoffBusy(this.handoff)){
       const d=this.handoff;this.handoff=null;
       this.command({type:'toggle',direction:d});
     }
@@ -331,6 +350,19 @@ export class Simulation {
         if(overlaps(pose,wreck)){limit=Math.min(limit,v.s+Math.max(0,ahead-.55));break;}
       }
     }
+    if(this.mode==='fairRun'&&v.order){
+      const o=v.order,stopAt=v.route.exitS+FAIR.stop-this.map.entry;
+      // A late coach can pass empty, but never pull away during boarding.
+      if(o.status==='enroute'&&!o.openAt&&v.s>=stopAt-.015&&v.speed===0){
+        o.atStop=true;
+        const tail=this.people.find(p=>p.active&&p.platform!=null&&p.slot===FAIR.group-1);
+        if(tail?.waiting){
+          o.openAt=this.time;o.boarded=0;o.first=tail.appearance-tail.slot;
+        }
+      }
+      const boarding=o.openAt&&(!o.closeAt||this.time<o.closeAt+FAIR.doorTime);
+      if(boarding||!o.openAt&&o.status==='enroute')limit=Math.min(limit,stopAt);
+    }
     let target=v.maxSpeed*profile.speed;
     if(v.turn&&v.s>v.route.entry-1&&v.s<v.route.exitS)target*=.72;
     const gap=Math.max(0,limit-v.s);
@@ -390,6 +422,7 @@ export class Simulation {
   }
 
   queueHeld(d){
+    if(this.escort)return true;
     if(this.tram)return this.tram.release?d%2===1:this.handoff===d;
     return bridgeHoldsQueue(this,d);
   }
@@ -419,7 +452,7 @@ export class Simulation {
       }
       this.grid[gz*12+gx].push(v);
     }
-    for(const person of this.people)if(person.active&&!person.schoolStep)for(const v of this.vehicles)if(v.active&&!v.crashLeft&&v.speed>.4&&overlaps(v,person)) {
+    for(const person of this.people)if(onCrosswalk(person))for(const v of this.vehicles)if(v.active&&!v.crashLeft&&v.speed>.4&&overlaps(v,person)) {
       person.active=false;this.crash(v,null,person);if(!this.running)return;break;
     }
   }
@@ -445,21 +478,21 @@ export class Simulation {
     return rotate(-this.map.width/2-1.6,-this.map.entry-.8-index*1.11,direction,out);
   }
   isPupil(appearance) {return this.mode==='schoolRun' && appearance<3;}
-  get schoolCrossingBusy() {
-    // The school patrol waits for all stop, then checks the rear of traffic traversing this zebra.
+  get northCrossingBusy() {
+    // Wait for all stop, then check the rear of traffic traversing this zebra.
     return this.signals.some(Boolean)||this.vehicles.some(v=>v.active && v.committed && (
       (v.direction===0 && v.s-v.length/2<=v.route.entry) ||
       (v.route.exit===0 && v.s-v.length/2<=v.route.exitS+1.6)));
   }
-  crossingOccupied(direction){return this.people.some(p=>p.active&&!p.schoolStep&&p.direction===direction);}
+  crossingOccupied(direction){return this.people.some(p=>onCrosswalk(p)&&p.direction===direction);}
   cross(direction) {
     if(this.crossingOccupied(direction))return;
-    if(direction===0 && this.isPupil(this.pedestrianHead[0]) && this.schoolCrossingBusy)return;
+    if(direction===0 && (this.isPupil(this.pedestrianHead[0])||this.mode==='fairRun') && this.northCrossingBusy)return;
     const count=Math.min(this.waitingPeople[direction],8);let started=0;
     for(let i=0;i<count;i++) {
       const p=this.people.find(p=>!p.active);if(!p)break;
       this.queuePoint(direction,i,p);
-      Object.assign(p,{active:true,direction,appearance:direction*8+this.pedestrianHead[direction]+i,schoolStep:0,fromX:p.x,fromZ:p.z,t:-i*.12,speed:.169+this.rng()*.002});started++;
+      Object.assign(p,{active:true,direction,appearance:direction*8+this.pedestrianHead[direction]+i,schoolStep:0,platform:null,waiting:false,slot:i,fromX:p.x,fromZ:p.z,t:-i*.12,speed:.169+this.rng()*.002});started++;
     }
     this.waitingPeople[direction]-=started;this.pedestrianHead[direction]+=started;
     if(started)this.emit('pedestriansStarted',{direction,count:started});
@@ -467,6 +500,21 @@ export class Simulation {
 
   updatePeople(dt) {
     for(const p of this.people)if(p.active) {
+      if(p.platform!=null){
+        const bus=this.orders.find(o=>o.openAt&&!o.closeAt);
+        const boarding=bus&&this.time>=bus.openAt+FAIR.doorTime;
+        const target=boarding?4.7-this.map.lane-VEHICLES.tourist.width/2:-p.slot*1.12;
+        p.platform=Math.min(target,p.platform+dt*1.65);
+        p.waiting=p.platform===target;
+        p.z=-FAIR.stop-FAIR.door-Math.min(0,p.platform);
+        p.x=4.7-Math.max(0,p.platform);
+        p.dx=p.waiting||p.platform>0?-1:0;p.dz=p.dx?0:-1;
+        if(boarding&&p.waiting){
+          p.active=false;this.stats.boarded++;
+          if(++bus.boarded===FAIR.group)bus.closeAt=this.time;
+        }
+        continue;
+      }
       if(p.schoolStep){
         const [x,z]=SCHOOL_PATH[p.schoolStep],dx=x-p.x,dz=z-p.z,length=Math.hypot(dx,dz);
         const advance=dt*1.65;
@@ -487,7 +535,9 @@ export class Simulation {
       const start=this.map.width/2+1.6;
       rotate(-start+(start+4.7)*Math.min(p.t,1),-this.map.entry-.8,p.direction,p);
       if(p.t>=1){
-        if(this.isPupil(p.appearance)){p.schoolStep=1;p.dx=1;p.dz=0;}else p.active=false;
+        if(this.isPupil(p.appearance)){p.schoolStep=1;p.dx=1;p.dz=0;}
+        else if(this.mode==='fairRun'){p.platform=-p.z-FAIR.stop-FAIR.door;p.dx=0;p.dz=-1;}
+        else p.active=false;
         this.stats.pedestrians++;this.stats.score+=Math.round(B.score.pedestrian*this.flow);this.emit('pedestrianPassed',p);
       }
     }
@@ -555,6 +605,12 @@ export class Simulation {
   updateTimetable() {
     for(const order of this.orders){
       if(order.status==='delivered'||order.status==='missed')continue;
+      if(this.mode==='fairRun'&&!order.called&&this.elapsed>=order.at-FAIR.lead&&!this.orders.some(o=>o.openAt&&!o.closeAt)){
+        order.called=true;
+        if(!this.waitingPeople[0]&&!this.people.some(p=>p.active)){
+          this.waitingPeople[0]=FAIR.group;this.emit('fairCall');
+        }
+      }
       if(this.elapsed>order.due){order.status='missed';continue;}
       if(order.status==='scheduled'&&this.elapsed>=order.tryAt){
         const car=this.spawn(order.direction,order.vehicle??this.contract.vehicle,order.turn);

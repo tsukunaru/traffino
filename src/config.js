@@ -18,6 +18,7 @@ export const BALANCE = {
 export const INTERSECTIONS = [
   { id: 'garden', extent: 25, entry: 6, lane: 1.7, width: 6.8, unlock: 0, ground: 0xaac6ab },
   { id: 'harbor', extent: 27, entry: 6.7, lane: 1.9, width: 7.6, unlock: 420, ground: 0xa7c3c2 },
+  { id: 'fair', extent: 26, entry: 6, lane: 1.7, width: 6.8, unlock: 900, ground: 0xbca7ae },
 ];
 export const VEHICLES = {
   car: { length: 2.8, width: 1.35, speed: 7.2, accel: 3.8, brake: 7, weight: 45, rarity: 'common', color: 0xd97458 },
@@ -60,6 +61,8 @@ export function timetable(job,radio,tightPlan=false){
 }
 // District timetables use elapsed shift seconds. Freight for each sailing shares its closing time.
 export const TRAM={width:1.72,length:7.6,stop:13,approach:3,maxSpeed:5,accel:2.6};
+// Northbound coaches stop with their front door opposite the shelter.
+export const FAIR={group:3,lead:8,stop:12.35,door:.66,doorTime:.42};
 export const CONTRACTS = {
   schoolRun: {
     district:'garden', seed:107, vehicle:'schoolbus', duration:90, goal:16, fee:8, density:.34, tier:0, turns:true, pedestrians:true,
@@ -87,6 +90,12 @@ export const CONTRACTS = {
     district:'harbor',seed:714,vehicle:'tram',duration:130,goal:38,fee:28,density:.39,tier:1,turns:true,
     objectives:[{stat:'onSchedule',target:3},{stat:'alongside',target:6}],
     runs:[{at:6,due:25,direction:0},{at:36,due:55,direction:2},{at:66,due:85,direction:0},{at:96,due:115,direction:2}]
+  },
+  fairRun:{
+    district:'fair',seed:183,vehicle:'tourist',duration:136,goal:36,fee:36,density:.36,tier:1,turns:true,
+    objectives:[{stat:'onSchedule',target:3}],
+    runs:[{at:8,due:33,direction:2,turn:0},{at:41,due:66,direction:3,turn:1},
+          {at:74,due:99,direction:1,turn:2},{at:107,due:132,direction:2,turn:0}]
   }
 };
 export const EVENTS = ['broken', 'works', 'turn', 'surge', 'wave', 'delivery'];
@@ -104,7 +113,7 @@ export const TRAINING = [
   { id:'reserve', branch:'survey', cost:76, requires:['survey'] },
   { id:'tow', branch:'survey', cost:135, requires:['crew','reserve'] },
 ];
-export const SERVICE = { promotionTargets: [90, 160, 240], dutySeconds: 120, dutyGoal: 16, rushGoal: 24, medalCoins: 2, warningLead: 4, crewSeconds: 3, runnerWarning: 4, radioSeconds: 6, premium: 1, premiumFlow: 2,
+export const SERVICE = { promotionJobs: ['bridgeFreight','tramRun','fairRun'], promotionTargets: [90, 160, 240], dutySeconds: 120, dutyGoal: 16, rushGoal: 24, medalCoins: 2, warningLead: 4, crewSeconds: 3, runnerWarning: 4, radioSeconds: 6, premium: 1, premiumFlow: 2,
   flowRetention: .35, priorityAcceleration: .2, cleanBonus: 8, planBonus: 30, planAdvance: 3, jamSeconds: 3, towSeconds: 3 };
 export const RANKS = [0, 150, 420, 900, 1700, 3000];
 export const COSMETICS = [{ id: 'classic', cost: 0, color: 0x3a736a }, { id: 'coral', cost: 120, color: 0xce705b }, { id: 'indigo', cost: 240, color: 0x77789c }];

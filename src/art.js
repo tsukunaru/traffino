@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { buildFair, animateFair } from './fair.js';
 import { rotate } from './routes.js';
-import { TRAM, VEHICLES, SERVICE, SCHOOL_PATH, SAILINGS, HOIST_SECONDS } from './config.js';
+import { TRAM, FAIR, VEHICLES, SERVICE, SCHOOL_PATH, SAILINGS, HOIST_SECONDS } from './config.js';
 
 export const PALETTE={cream:0xffe7b0,stone:0xe8cfa4,road:0x656974,ink:0x333c50,glass:0x476674,coral:0xde7058,mint:0x72b8ac,yellow:0xebbc55,lime:0xb8bd67,plum:0x785463,white:0xfff3d2};
 // Eight keyframes, with the final midnight repeating the first for a seamless day.
@@ -112,8 +113,43 @@ export function vehicleParts(kind,onDuty=false) {
   const v=VEHICLES[kind],w=v.width,l=v.length,p=[],big=v.bus||['truck','van','ambulance','firetruck','garbage'].includes(kind);
   const part=(x,y,z,sx,sy,sz,color,role='body')=>p.push({x,y,z,sx,sy,sz,color,role});
   const c=kind==='ambulance'?PALETTE.white:v.color;
-  part(0,.54,0,w,.58,l*.95,c);p.at(-1).shape='chassis';part(0,.27,0,w*.81,.15,l*.76,PALETTE.ink);
-  if(v.bus){
+  const coach=kind==='tourist'&&onDuty;
+  part(coach?.24:0,.54,0,coach?1.12:w,.58,l*.95,c);p.at(-1).shape='chassis';part(0,.27,0,w*.81,.15,l*.76,PALETTE.ink);
+  if(coach){
+    // Leave a stairwell and space for both doors to fold inwards.
+    for(const [z,length] of [[-1.08,2.4],[1.74,1.08]]){
+      part(-.55,.59,z,.46,.49,length,c);
+      part(-.55,.82,z,.46,.14,length,PALETTE.ink);
+    }
+    const {cream,ink}=PALETTE,trim=0xe6a43b;
+    part(0,2.38,0,w,.17,4.62,cream);
+    part(0,2.49,0,w*.84,.085,4.1,c);
+    part(.23,.82,0,1.09,.14,4.65,ink);
+    part(0,1.23,2.18,1.45,.12,.25,ink);
+    part(.35,1.34,2.02,.37,.075,.22,ink);
+    for(const s of [-1,1]){
+      const x=s*.76;
+      part(x,2.24,0,.074,.21,4.64,c);
+      part(x,2.13,0,.081,.052,4.64,trim);
+      for(const z of [-2.27,-1.45,-.66,.08,1.24,2.22])part(x,1.49,z,.092,1.38,.08,cream);
+      part(x,1.06,-1.12,.093,.48,2.39,c);
+      part(x,1.06,1.77,.093,.48,1,c);
+      part(x,1.31,-1.12,.11,.08,2.39,trim);
+      part(x,1.31,1.77,.11,.08,1,trim);
+      part(0,1.02,s*2.28,1.48,.33,.06,c);
+      part(0,2.155,s*2.27,1.48,.29,.11,ink);
+      for(let j=0;j<5;j++)part(.15*(j-2),2.16,s*2.34,.075,.12,.02,trim);
+      part(s*.81,.82,-1.1,.059,.089,2.45,cream);
+      const leaf=FAIR.door+s*.27;
+      for(const [x,y,z,sy,sz,color] of [[-.8,1.32,leaf,1.94,.54,ink],[-.83,1.46,leaf,1.28,.41,0x537586],[-.85,.644,leaf,.12,.49,trim]]){
+        part(x,y,z,.052,sy,sz,color);p.at(-1).hinge=s;
+      }
+    }
+    part(.75,1,FAIR.door,.1,.59,1.09,c);
+    part(-.77,.37,FAIR.door,.28,.09,1.04,trim);
+    part(-.46,.59,FAIR.door,.33,.11,1.04,ink);
+    for(let i=0;i<3;i++)part(-.38,1.14,-.6-i*.78,.54,.42,.12,0x6a3641);
+  }else if(v.bus){
     part(0,1.17,-.05,w*.97,1.13,l*.94,c);part(0,1.78,-.06,w,.16,l*.91,PALETTE.cream);
     part(0,1.28,l*.465,w*.80,.64,.04,PALETTE.glass);
     for(const side of [-1,1])for(let i=0;i<5;i++)part(side*w*.493,1.35,-l*.35+i*l*.165,.04,.58,l*.13,PALETTE.glass);
@@ -197,12 +233,13 @@ export function vehicleParts(kind,onDuty=false) {
   for(const side of [-1,1]){
     part(side*w*.52,big?1.22:1.07,l*(big?.32:.18),.19,.12,.18,c);
     part(side*w*.54,big?1.22:1.07,l*(big?.32:.18)-.055,.15,.08,.083,0xa9cbca);
+    if(coach)continue;
     part(side*w*.505,.78,l*.01,.028,.039,l*.66,PALETTE.cream);
     part(side*w*.466,big?1.03:.94,l*.08,.038,.043,.14,PALETTE.ink);
   }
   part(0,.59,l*.502,w*.43,.17,.045,PALETTE.ink);
   for(let i=0;i<2;i++)part(0,.55+i*.068,l*.502+.025,w*.35,.020,.023,0xaab9b4);
-  for(const side of [-1,1]){
+  if(!coach)for(const side of [-1,1]){
     part(side*w*.486,.51,l*.28,.052,.089,l*.18,c);
     if(big)part(side*w*.505,.50,l*.23,.14,.08,.55,0x849697);
   }
@@ -215,8 +252,9 @@ export function vehicleParts(kind,onDuty=false) {
   }
   if(onDuty){
     if(kind==='truck')for(const z of [-1.72,-.16])part(0,1.27,z,1.63,1.16,.09,0xe9cf88);
-    part(0,1.91,-.8,.95,.08,.95,0x31444a);p.at(-1).yaw=Math.PI/4;
-    part(0,1.97,-.8,.71,.05,.71,0xffdc79);p.at(-1).yaw=Math.PI/4;
+    const roof=kind==='tourist'?2.585:1.91;
+    part(0,roof,-.8,.95,.08,.95,0x31444a);p.at(-1).yaw=Math.PI/4;
+    part(0,roof+.06,-.8,.71,.05,.71,0xffdc79);p.at(-1).yaw=Math.PI/4;
   }
   if(v.emergencyPriority){
     const roof=big?1.48:1.39,z=big?l*.24:0;
@@ -999,7 +1037,10 @@ export function buildCity(v) {
     const q=new THREE.Group();q.rotation.y=-d*Math.PI/2;g.add(q);
     for(let z=-e+1;z<-map.entry-2;z+=3)v.box(q,0,.206,z,.10,.018,1.38,P.cream);
     for(const side of [-1,1]){
-      for(let z=-e+1;z<-map.entry-1;z+=2)v.box(q,side*(map.width/2+.27),.25,z,.42,.28,1.95,P.cream);
+      for(let z=-e+1;z<-map.entry-1;z+=2){
+        const ramp=map.id==='fair'&&d===0&&side===1&&Math.abs(z+FAIR.stop+FAIR.door)<1.9;
+        v.box(q,side*(map.width/2+.27),ramp?.24:.25,z,.42,ramp?.062:.28,1.95,ramp?P.yellow:P.cream).rotation.z=ramp?.27:0;
+      }
       v.box(q,side*(map.width/2+1.55),.21,-(e+map.entry)/2,2,.22,e-map.entry-1,0xf5dbb1);
     }
     v.box(q,-map.lane,.21,-map.entry-1.6,map.width/2-.35,.024,.26,P.white);
@@ -1010,9 +1051,9 @@ export function buildCity(v) {
     }
     v.mesh(q,'cylinder',1.06,.207,-18,.92,.024,.92,0x56565b);
     for(const off of [-.22,0,.22])v.box(q,1.06,.225,-18+off,.63,.012,.043,0x838086);
-    const drainX=map.width/2-.28;
-    v.box(q,drainX,.215,-13,.39,.021,1.04,0x49494e);
-    for(let j=0;j<5;j++)v.box(q,drainX,.232,-13.38+j*.19,.33,.02,.061,0x97928b);
+    const drainX=map.width/2-.28,drainZ=map.id==='fair'&&d===0?-18:-13;
+    v.box(q,drainX,.215,drainZ,.39,.021,1.04,0x49494e);
+    for(let j=0;j<5;j++)v.box(q,drainX,.232,drainZ-.38+j*.19,.33,.02,.061,0x97928b);
     // Continue the pavement under the buildings, leaving the working quay clear.
     const block=map.id==='harbor'&&d===1?10: e-6;
     v.box(q,-(e+6)/2,.144,-6-block/2,e-6,.27,block,0xf0d4a9);
@@ -1049,7 +1090,8 @@ export function buildCity(v) {
   v.mesh(g,'cylinder',post.x,.24,post.z,1.58,.10,1.58,P.glass);
   v.mesh(g,'cylinder',post.x,.297,post.z,1.57,.075,1.57,P.cream);
   dutyStation(v,g);
-  if(map.id==='harbor')building(v,g,-16,-18,7,6.2,6.2,P.glass,'DOCK');
+  if(map.id==='fair')buildFair(v,g);
+  else if(map.id==='harbor')building(v,g,-16,-18,7,6.2,6.2,P.glass,'DOCK');
   else {
     clockHall(v,g,-16,-18);
     // A two-tier fountain and four flower beds in front of the town hall.
@@ -1074,23 +1116,27 @@ export function buildCity(v) {
       for(let petal=0;petal<3;petal++)v.mesh(g,'sphere',bedX-.48+petal*.45,.98,bedZ+(petal%2)*.22,.35,.28,.35,end<0?P.yellow:P.coral);
     }
   }
-  building(v,g,-23,-10,4.6,5.5,5.5,P.lime);
+  if(map.id!=='fair')building(v,g,-23,-10,4.6,5.5,5.5,P.lime);
   building(v,g,-8.9,-22.2,4.4,5.5,5.3,P.coral);
   if (map.id === 'harbor') drawQuay(v,g,e);
-  else {
+  else if(map.id==='garden'){
     schoolhouse(v,g);
     building(v,g,22,-10.5,5.6,7.8,6.3,P.coral);
   }
-  building(v,g,8.5,-22.6,4.4,5.3,4.6,P.yellow);
+  if(map.id!=='fair')building(v,g,8.5,-22.6,4.4,5.3,4.6,P.yellow);
   building(v,g,-17.5,17.5,8.3,4.5,6.7,P.coral,'PIZZA');
   building(v,g,-23,9.1,4.5,4.2,4.2,P.yellow,'CAFE');
-  building(v,g,16.7,18.3,7.2,5.8,6.4,P.mint,'MARKET');
+  building(v,g,16.7,18.3,7.2,5.8,6.4,map.id==='fair'?P.plum:P.mint,'MARKET');
   if(map.id!=='harbor')building(v,g,22.7,9.4,4.3,4.2,5.2,0xd99488);
   // Pocket gardens frame the outside of the diorama without blocking the crossings.
   const gardens=[[-22.95,-18.45,3.8,5.55,0],[-15.42,-23.49,6.73,2.66,1],
     [-9.67,20.04,4.27,8.9,1],[-23.94,18.48,2.13,7.94,1],[10.61,23.02,4.35,3.55,3]];
   if(map.id==='garden')gardens.push([22.62,-19.61,4.73,8.22,0],[23.46,18.9,2.94,8.55,1]);
-  else gardens.push([-16.04,-10.18,7.32,3.75,3]);
+  else if(map.id==='harbor')gardens.push([-16.04,-10.18,7.32,3.75,3]);
+  else {
+    gardens.splice(0,2,[8.6,-21.38,3.8,8.6,3]);
+    gardens.push([24,-19.61,3.3,8.22,0],[23.46,18.9,2.94,8.55,1]);
+  }
   for(const [x,z,w,d,kind] of gardens){
     v.box(g,x,.338,z,w,.16,d,0xc69566);
     v.box(g,x,.43,z,w-.19,.092,d-.19,0x8fac5e);
@@ -1156,6 +1202,17 @@ export function buildCity(v) {
 
 export function animateCity(v,game,night){
   const still=v.reducedMotion||v.qualityLevel==='low',time=still?0:game.time;
+  if(v.map.id==='fair'){
+    animateFair(v,time,night);
+    if(v.qualityLevel!=='low'){
+      for(const [i,x] of [-22.74,-21.65,-18.2,-13.39].entries())
+        v.person(x,-8.48,50+i,time,false,Math.PI+i*.09-0.18,i===2?'guide':null);
+      v.person(14.55,-12.15,54,time,false,2.68);
+      v.person(13.45,-11.74,55,time,false,1.81);
+      const stride=Math.cos(time*.41);
+      v.person(-19.42+4.83*Math.sin(time*.41),-7.12,56,time,Math.abs(stride),Math.atan(stride*13));
+    }
+  }
   if(v.map.lift)drawLiftBridge(v,game.highway,time,night);
   if(time!==v.lastBreeze){
     v.lastBreeze=time;
@@ -1196,7 +1253,7 @@ export function animateCity(v,game,night){
     }
     dot(-16,2.727,-10,.16,.714,.16,0x86d7da);
   }
-  if(night>.35||still)return;
+  if(night>.35||still||v.map.id==='fair')return;
   // Bank into the turn above the tallest roof. Wing tips trail the shoulder beat.
   for(let i=0;i<3;i++){
     const a=time*.145+i*.48,flap=Math.sin(time*7+i)*.41+.13;

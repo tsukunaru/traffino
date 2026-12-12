@@ -255,9 +255,9 @@
 .settings-list label{min-height:51px;gap:8px;padding:5px 0;font-weight:800;line-height:1.2;cursor:pointer}
 .settings-list .mixer label{display:grid;grid-template-columns:30px minmax(120px,1fr) minmax(88px,1.22fr) 42px;min-height:45px}
 .mixer label .art-icon{width:28px;height:28px}
-.mixer input[type=range]{appearance:none;width:100%;max-width:none;height:34px;margin:0;cursor:pointer;background:linear-gradient(to right,#327664 var(--level),#dfceaa var(--level)) center/100% 8px no-repeat}
-.mixer input::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:22px;height:22px;border-radius:50%;border:2px solid #854a1a;background:linear-gradient(#ffefaa,#efae32);box-shadow:inset 0 0 0 2px #fff3c3,0 2px #65432366}
-.mixer input::-moz-range-thumb{width:19px;height:19px;border-radius:50%;border:2px solid #854a1a;background:#ffc857}
+.mixer input[type=range],.film-track input[type=range]{appearance:none;width:100%;max-width:none;height:34px;margin:0;cursor:pointer;background:linear-gradient(to right,#327664 var(--level),#dfceaa var(--level)) center/100% 8px no-repeat}
+.mixer input::-webkit-slider-thumb,.film-track input::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:22px;height:22px;border-radius:50%;border:2px solid #854a1a;background:linear-gradient(#ffefaa,#efae32);box-shadow:inset 0 0 0 2px #fff3c3,0 2px #65432366}
+.mixer input::-moz-range-thumb,.film-track input::-moz-range-thumb{width:19px;height:19px;border-radius:50%;border:2px solid #854a1a;background:#ffc857}
 .mixer output{text-align:right;font-size:14px;font-weight:1000;color:#26564e;font-variant-numeric:tabular-nums;white-space:nowrap}
 .mixer strong{display:block;font-size:14px;margin:12px 0 6px}
 .sound-check{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
@@ -568,4 +568,47 @@
   .goal-card{grid-template-columns:auto 1fr}
   .goal-card .next-skill{grid-column:1/-1;margin-bottom:3px}
   .goal-track b{width:100%}
+}
+
+.incident-report.post-label{display:grid;width:min(734px,96%);gap:10px;padding:12px 18px;line-height:1.28}
+.incident-summary,.record-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.incident-summary>div{display:grid;gap:3px;max-width:180px}
+.incident-summary p{margin:0;font-size:14px;font-weight:800}
+.incident-summary .impact-legend{flex:1;margin:0}
+.incident-summary button,.record-bar button{gap:7px;min-height:40px;padding:7px 12px}
+.incident-report .art-icon{width:24px;height:24px}
+.film-state{font-size:11px;color:#625637;background:#ecdfbc;padding:3px 6px;border-radius:4px;margin-left:auto}
+.film-state[data-state=go]{background:#d7e8ce;color:#174e38}
+.film-state:is([data-state=ranRed],[data-state=stopped]){background:#ffdfcd;color:#8f321f}
+.record-bar{border-top:1px dashed #ba9961;padding-top:10px}
+.record-bar button{min-width:164px;justify-content:flex-start;background:#215449;color:#fff4d6}
+.record-bar button:hover:not(:disabled){background:#30675b}
+.record-bar output{min-width:71px;font-size:15px;text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
+.film-track{flex:1;position:relative;display:grid;min-width:45px}
+.film-track input[type=range]{min-width:0;cursor:ew-resize;accent-color:#246354;height:34px;touch-action:none}
+.entry-mark{pointer-events:none;position:absolute;top:-1px;width:7px;height:11px;transform:translateX(-50%);border:1px solid #55462d;border-radius:2px;background:#ffc456}
+.entry-mark.path-1{top:auto;bottom:-1px;background:#91dafe}
+@media(max-width:670px){
+ .incident-report.post-label{padding:10px;gap:6px}
+ .incident-summary{flex-wrap:wrap;gap:6px}
+ .incident-summary .impact-legend,.incident-summary p{order:3;flex:1 0 100%;font-size:12px}
+ .incident-summary>div{max-width:47%}
+ .incident-summary>div small{display:none}
+ .incident-summary>button{padding-inline:6px;gap:4px}
+ .incident-summary strong{font-size:15px}
+ .incident-summary button,.record-bar button{font-size:12px;min-width:0;padding:5px 8px;min-height:36px}
+ .record-bar{gap:6px;padding-top:6px}
+ .record-bar button{width:40px;justify-content:center}
+ .record-bar button span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .record-bar output{font-size:13px;min-width:60px}
+}
+@media(max-height:440px){
+ .incident-report.post-label{bottom:4px;gap:4px;padding-block:4px}
+ .incident-summary>div small{display:none}
+ .incident-summary .impact-legend,.incident-summary p{flex:1 1 auto;order:0}
+ .incident-summary .impact-legend{gap:2px}
+ .incident-summary>div{max-width:22%}
+ .incident-summary button{min-width:0;padding:4px 6px;font-size:11px}
+ .incident-summary .art-icon{display:none}
+ .record-bar{padding-top:4px}
 }

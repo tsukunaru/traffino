@@ -2,13 +2,18 @@ import { VEHICLES } from './config.js';
 import { rotate, sample } from './routes.js';
 
 // Show the last stretch of each actual route in the stopped scene, ending at its bumper.
-export function drawImpactRoutes(view,impact){
+export function drawImpactRoutes(view,impact,game){
   const pose={};
   impact.vehicles.forEach((car,i)=>{
+    const ink=i?0x9de3ff:0xffcf65;
+    if(game.recorded){
+      const actor=game.vehicles.find(v=>v.serial===car.serial);
+      if(actor)for(const side of [-1,1])view.instance(view.lights,actor.x+actor.dz*side*.32,2.52,actor.z-actor.dx*side*.32,
+        .9,.21,.23,ink,0,Math.atan2(actor.dx,actor.dz),side*.67);
+    }
     for(let behind=car.length/2+.5;behind<=11&&behind<car.s;behind+=1.35){
       sample(car.route,car.s-behind,pose);
       const yaw=Math.atan2(pose.dx,pose.dz);
-      const ink=i?0x9de3ff:0xffcf65;
       if(i){
         for(const offset of [-.15,.15])
           view.instance(view.lights,pose.x+pose.dz*offset,.245,pose.z-pose.dx*offset,.12,.038,.82,ink,0,yaw);

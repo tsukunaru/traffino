@@ -350,5 +350,7 @@ Object.assign(strings.en,{
   coach_tram:'The whole tram must clear the junction. Tap at the bell and allow extra time if cars are still on the tracks.',
   coach_alongside:'Queue cars at the north and south approaches. Release the tram to let them enter alongside it.'
 });
+Object.assign(strings.ru,{scene_collision:'Столкновение',scene_jam:'Затор',scene_pedestrian:'На переходе',watchIncident:'Смотреть повтор',incidentTime:'Время до происшествия',ranRed:'На красный',entered:'На зелёный'});
+Object.assign(strings.en,{scene_collision:'Collision',scene_jam:'Gridlock',scene_pedestrian:'Crosswalk',watchIncident:'Watch replay',incidentTime:'Time before incident',ranRed:'Ran red',entered:'On green'});
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}
 

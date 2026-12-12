@@ -233,6 +233,7 @@ export class Simulation {
 
   tick(dt=B.step) {
     if(!this.running)return;
+    this.recording?.capture(this);
     this.time+=dt; this.stats.playTime=this.time;if(this.tutorial>=3)this.elapsed+=dt;
     const oldDay=this.day, oldPhase=this.timeOfDay;
     const cycle=this.mode==='nightRun'?.88+this.elapsed/300:this.elapsed/B.dayDuration+.22;

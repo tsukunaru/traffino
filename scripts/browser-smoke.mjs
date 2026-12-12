@@ -198,6 +198,9 @@ try {
     const portWallet=await evaluate('JSON.parse(window.traffinoProfile.read(false)).coins');
     await stopTraffic();await wait('document.querySelector(".incident-report")');
     check('a real port queue reaches the incident camera',await evaluate('document.querySelector(".incident-report p")?.textContent.includes("В очереди")'));
+    await click('[data-action="watch"]');await sleep(600);
+    await click('[data-action="watch"]');
+    check('Windows replays the queue without a second payout',await evaluate(`document.querySelector(".record-bar output").textContent.startsWith("−")&&JSON.parse(window.traffinoProfile.read(false)).coins===${portWallet}`));
     await click('[data-action="report"]');
     check('the jam report names the queue and keeps the unsigned shift out of the wallet',await evaluate(`document.querySelector(".review-fact").textContent.includes("В очереди")&&document.querySelector(".review-speech p").textContent.includes("выезд")&&JSON.parse(window.traffinoProfile.read(false)).coins===${portWallet}`));
     await click('[data-action="retry"]');await wait('document.querySelector("#hud-objectives")?.textContent.includes("Чайка: 0/2")');
@@ -523,13 +526,58 @@ try {
     await wait('Math.abs(__traffino.view.currentZoom-4)<.02');
     check('fatal scene identifies both actual approach routes and suppresses unrelated hints',await evaluate('__traffino.game.impact.runner?.kind==="reckless"&&document.querySelectorAll(".impact-legend li").length===2&&!__traffino.view.routeLines.some(line=>line.visible)'));
     await shot('junction-review','webp');
+    const beforeFilm=await evaluate('JSON.stringify([__traffino.game.time,__traffino.game.stats,__traffino.progress.data])');
+    check('both real stop-line entries have a marker',await evaluate('document.querySelectorAll(".entry-mark").length===2 && document.querySelectorAll(".film-state[data-state=ranRed]").length===1'));
+    await click('[data-action="watch"]');
+    await wait('__traffino.replay.playing&&__traffino.replay.cursor>15');
+    await click('[data-action="watch"]');
+    check('replay starts before the red entry',await evaluate('!__traffino.replay.playing && __traffino.replay.frame.recorded && !document.querySelector(".film-state[data-state=ranRed]")'));
+    const scrub=pos=>evaluate(`(()=>{const input=document.querySelector(".film-track input");input.value=input.max*${pos};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await scrub(.82);await wait('Math.abs(__traffino.view.currentZoom-2.1)<.02');
+    check('scrubbing reveals who ran red',await evaluate('document.querySelector(".film-state[data-state=ranRed]") && !__traffino.replay.playing'));
+    await shot('impact-film','webp');
+    for(const [w,h] of [[320,568],[568,320],[390,844]]){
+      await viewport(w,h);
+      check('replay controls fit '+w,await evaluate('(()=>{const p=document.querySelector(".incident-report"),r=p.getBoundingClientRect(),track=p.querySelector(".film-track");return r.left>=0 && r.right<=innerWidth && p.scrollWidth<=p.clientWidth+1 && track.querySelector("input").clientWidth>=track.clientWidth-1})()'));
+      if(w===320)await shot('impact-film-phone','webp');
+    }
+    await viewport(1280,720);
+    const mark=await evaluate('document.querySelector(".film-track input").focus();__traffino.replay.cursor');
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code:'ArrowLeft',key:'ArrowLeft',windowsVirtualKeyCode:37});
+    check('focused slider moves a quarter second with one arrow press',mark-await evaluate('__traffino.replay.cursor')===15);
+    check('gamepad scrubs both ways and toggles playback',await evaluate(`(()=>{
+      const a=__traffino,f=a.replay,start=f.cursor,buttons=Array.from({length:16},()=>({pressed:false}));
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{mapping:'standard',buttons}]});
+      function tap(i){buttons[i].pressed=true;a.pollGamepad();buttons[i].pressed=false;a.pollGamepad();}
+      tap(15);const right=f.cursor;tap(14);tap(2);const playing=f.playing;tap(2);
+      delete navigator.getGamepads;a.padButtons=null;
+      return right===start+15&&f.cursor===start&&playing&&!f.playing;
+    })()`));
+    await scrub(.96);
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code:'Space',key:' ',windowsVirtualKeyCode:32});
+    await wait('!__traffino.replay.playing&&__traffino.replay.frame===__traffino.game');
+    check('watching leaves the shift, wallet and journal unchanged',beforeFilm===await evaluate('JSON.stringify([__traffino.game.time,__traffino.game.stats,__traffino.progress.data])'));
     await click('[data-action="report"]');
+    check('leaving the report releases the recording',await evaluate('!__traffino.replay&&!__traffino.ui.filmRefs&&!__traffino.game.recording'));
     check('Miro identifies the entry on red',await evaluate('document.querySelector(".review-speech").textContent.includes("«Север»")&&document.querySelector(".review-speech").textContent.includes("Всем СТОП")'));
     const incidentSeed=await evaluate('__traffino.game.seed');
     await click('[data-action="progress"]');await click('[data-action="map"][data-value="harbor"]');
     await click('[data-action="back"]');await click('[data-action="retry"]');
     await wait('__traffino.screen==="gameplay"&&__traffino.game.running');
     check('replaying the incident preserves its district after a visit to Career',await evaluate(`__traffino.game.seed===${incidentSeed}&&__traffino.game.map.id==="garden"&&__traffino.progress.data.map==="harbor"`));
+    await evaluate(`(()=>{const a=__traffino,g=a.game;g.clearTraffic();g.director=false;g.spawn(0,'car',0);g.signal(0,true);
+      for(let i=0;i<500&&g.running;i++){if(i===90){g.waitingPeople[0]=1;g.cross(0)}g.tick()}
+    })()`);
+    await wait('__traffino.game.reason==="pedestrian"');
+    await scrub(.74);
+    check('one pedestrian in motion before contact',await evaluate('__traffino.replay.frame.people.length===1 && __traffino.replay.frame.people[0].x<__traffino.game.impact.pedestrian.x'));
+    await click('[data-action="report"]');await click('[data-action="menu"]');
+    await evaluate(`(()=>{const a=__traffino;a.start("dockRun");for(let i=0;i<6400&&a.game.running;i++)a.game.tick()})()`);
+    await wait('__traffino.game.reason==="jam"');
+    const jam=await evaluate('document.querySelector(".incident-summary p").textContent');
+    await scrub(.05);
+    check('queue history changes while the shift stays closed',await evaluate('!__traffino.game.running&&__traffino.replay.frame.queues[__traffino.game.jamDirection].longest<__traffino.game.queues[__traffino.game.jamDirection].longest') && jam!==await evaluate('document.querySelector(".incident-summary p").textContent'));
+    await click('[data-action="report"]');
     check('review clean console',!errors.length);console.log('Shift review PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--contracts')){
     await wait('window.__traffino');

@@ -35,6 +35,7 @@ export class UI {
   }
   button(text,action,value='',cls='',disabled=false,ic='') {return `<button class="${cls}" data-action="${action}" data-value="${value}" ${disabled?'disabled':''}>${ic?icon(ic,['brief','dispatch','riverBrief'].includes(this.app.screen)):''}<span>${text}</span></button>`;}
   render() {
+    this.filmRefs=null;
     const a=this.app,t=this.t;document.documentElement.lang=a.language;document.title=a.language==='ru'?'Траффинини — Traffino':'Traffino';
     document.querySelector('#app').className=a.screen==='menu'?'at-menu':a.screen==='gameplay'?'in-game':['photo','postView','incident'].includes(a.screen)?'in-photo':'in-panel';
     this.hudRefs=null;
@@ -45,7 +46,7 @@ export class UI {
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
     else if(a.screen==='dispatch'||a.screen==='riverBrief')this.root.innerHTML=this.dispatch(a.screen==='riverBrief');
-    else if(a.screen==='incident')this.root.innerHTML=`<section class="post-label incident-report"><div><small>${t('incident')}</small><strong>${t(a.game.reason)}</strong>${this.impactLegend()}${a.game.reason==='jam'?`<p>${t(DIRS[a.game.jamDirection])} · ${t('queue')} ${a.game.queues[a.game.jamDirection].count} · ${t('longestWait')} ${Math.ceil(a.game.queues[a.game.jamDirection].longest)} ${t('seconds')}</p>`:''}</div>${this.button(t('report'),'report','','primary',false,'ledger')}</section>`;
+    else if(a.screen==='incident')this.incident();
     else if(a.screen==='results')this.root.innerHTML=this.results();
     else {
       const content={story:()=>this.story(),collection:()=>this.collection(),challenges:()=>this.challenges(),progress:()=>this.progress(),settings:()=>this.settings()}[a.screen]?.()??'';
@@ -321,10 +322,56 @@ export class UI {
       }
     }
   }
-  impactLegend(){
+  incident(){
+    const {game:g,replay}=this.app,t=this.t;
+    const marks=(g.impact?.vehicles??[]).map((car,i)=>{
+      const index=replay?.frames.findIndex(f=>f.vehicles.some(v=>v.active&&v.serial===car.serial&&v.committed));
+      return index>0?`<i class="entry-mark path-${i}" style="left:calc(11px + (100% - 22px) * ${index/replay.last})" title="${t(DIRS[car.direction])} · ${t(g.impact.runner===car?'ranRed':'entered')}"></i>`:'';
+    }).join('');
+    this.root.innerHTML=`<section class="post-label incident-report">
+      <div class="incident-summary"><div><small>${t('incident')}</small><strong>${t('scene_'+g.reason)}</strong></div>
+        ${g.reason==='jam'?'<p></p>':this.impactLegend(true)}
+        ${this.button(t('report'),'report','','primary',false,'ledger')}</div>
+      ${replay?`<div class="record-bar">${this.button(t('watchIncident'),'watch','','',false,'play')}
+        <div class="film-track"><input type="range" min="0" max="${replay.last}" value="${replay.last}" step="1" aria-label="${t('incidentTime')}">${marks}</div>
+        <output></output></div>`:''}</section>`;
+    const panel=this.root.querySelector('.incident-report');
+    this.filmRefs={seek:panel.querySelector('input'),time:panel.querySelector('output'),play:panel.querySelector('[data-action="watch"]'),
+      queue:panel.querySelector('p'),signals:[...panel.querySelectorAll('.film-state')]};
+    if(replay)this.filmRefs.seek.oninput=e=>{replay.seek(e.target.valueAsNumber);this.updateReplay();};
+    this.updateReplay();
+  }
+  updateReplay(){
+    const {game:g,replay}=this.app,t=this.t,r=this.filmRefs;
+    const frame=replay?.frame??g;
+    if(r.frame===frame&&r.playing===replay?.playing)return;
+    r.frame=frame;r.playing=replay?.playing;
+    if(r.queue){
+      const q=frame.queues[g.jamDirection];
+      r.queue.textContent=t(DIRS[g.jamDirection])+' · '+t('queue')+' '+q.count+' · '+t('longestWait')+' '+Math.ceil(q.longest)+' '+t('seconds');
+    }
+    r.signals.forEach((node,i)=>{
+      const car=g.impact.vehicles[i],open=frame.signals[car.direction];
+      const pose=frame.vehicles.find(v=>v.active&&v.serial===car.serial);
+      const state=pose?.committed?(g.impact.runner===car?'ranRed':'entered'):open?'go':'stopped';
+      if(node.dataset.state!==state){node.dataset.state=state;node.textContent=t(state);}
+    });
+    if(!replay)return;
+    r.seek.value=Math.floor(replay.cursor);
+    r.seek.style.setProperty('--level',r.seek.value/replay.last*100+'%');
+    const stamp=Math.max(0,g.time-frame.time).toFixed(2);
+    r.time.textContent=(frame===g?'':'−')+(this.app.language==='ru'?stamp.replace('.',','):stamp)+' '+t('seconds');
+    r.seek.setAttribute('aria-valuetext',r.time.textContent);
+    const key=replay.playing?'pause':frame===g?'watchIncident':'resume';
+    if(r.play.dataset.label!==key){
+      r.play.dataset.label=key;
+      r.play.innerHTML=icon(replay.playing?'pause':'play')+'<span>'+t(key)+'</span>';
+    }
+  }
+  impactLegend(live=false){
     const g=this.app.game,t=this.t,impact=g.impact;
     if(!impact)return '';
-    const paths=impact.vehicles.map((car,i)=>`<li><i class="path-key path-${i}" aria-hidden="true"></i>${t(car.kind)} · ${t(DIRS[car.direction])} → ${t(DIRS[car.route.exit])}</li>`);
+    const paths=impact.vehicles.map((car,i)=>`<li><i class="path-key path-${i}" aria-hidden="true"></i>${t(car.kind)} · ${t(DIRS[car.direction])} → ${t(DIRS[car.route.exit])}${live?'<b class="film-state"></b>':''}</li>`);
     if(impact.pedestrian)paths.push(`<li>${icon('person')}${t('crosswalkAt')} · ${t(DIRS[impact.pedestrian.direction])}</li>`);
     return '<ul class="impact-legend">'+paths.join('')+'</ul>';
   }

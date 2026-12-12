@@ -1,4 +1,5 @@
 import 'core-js/stable';
+import { IncidentReplay } from './replay.js';
 import { Simulation } from './simulation.js';
 import { updateConvoy } from './highway.js';
 import { BALANCE as B, INTERSECTIONS, CONTRACTS } from './config.js';
@@ -131,6 +132,7 @@ class App {
     this.runStart={rank:this.progress.rank,story:[...this.progress.data.story],collection:Object.keys(this.progress.data.collection),reputation:this.progress.data.reputation};this.unlocks=[];
     this.progress.start();this.nextAutosave=5;this.shift=shift;this.autoResume=false;
     this.game=new Simulation({mode,shift,map:retryFrom?.map??this.map(),seed:retryFrom?.seed??(job?job.seed+this.progress.data.contracts[mode]:undefined),skills:[...this.progress.data.career.certified,...this.progress.data.career.learned],incident:this.dispatchKind,tightPlan,emit:(name,data)=>this.event(name,data)});
+    this.game.recording=new IncidentReplay();
     this.view.setMap(this.game.map);this.view.bind(this.game);this.view.baseAngle=0;this.view.zoom=1;this.input.clear();this.show('gameplay');
     if([...this.pause.reasons].some(r=>r!=='screen'))this.show('paused');
     this.audio.unlock();
@@ -169,7 +171,11 @@ class App {
       if(!start.story[0]&&s.story[0])this.unlocks.push(t('unlocked')+': '+t('contracts'));
       const found=Object.keys(s.collection).filter(id=>!start.collection.includes(id));if(found.length)this.unlocks.push(t('newVehicle')+': '+found.map(t).join(', '));
       if(this.unlocks.length)this.audio.event('unlock');
-      if(['collision','pedestrian','jam'].includes(this.game.reason)){if(this.game.reason==='jam')this.impactDirection=this.game.jamDirection;
+      const recording=this.game.recording;
+      this.game.recording=null;
+      if(['collision','pedestrian','jam'].includes(this.game.reason)){
+        this.replay=recording?.frames.length?recording.finish(this.game):null;
+        if(this.game.reason==='jam')this.impactDirection=this.game.jamDirection;
         this.view.photoSubject='incident';this.view.zoom=4;this.view.baseAngle=.15-this.impactDirection*Math.PI/2;
         this.show('incident');this.ui.root.querySelector('[data-action="report"]').focus({preventScroll:true});
       }else this.show('results');
@@ -209,7 +215,11 @@ class App {
       this.ui.root.querySelector('[data-action="shiftTab"][data-value="'+value+'"]').focus({preventScroll:true});
     }
     else if(name==='play')this.start(value);
+    else if(name==='watch'&&this.screen==='incident'&&this.replay){
+      this.replay.toggle();this.ui.updateReplay();
+    }
     else if(name==='report' && this.screen==='incident'){
+      this.replay=null;
       this.view.photoSubject=null;this.view.zoom=1;this.view.baseAngle=0;this.show('results');
     }
     else if(name==='rewarded')void this.rewardedCoins();
@@ -305,10 +315,16 @@ class App {
     if(car)this.action('detour',car.serial);
   }
   key(e) {
-    if((e.ctrlKey&&!(this.screen==='gameplay'&&this.progress.data.settings.pedKey==='Control'))||e.metaKey||e.altKey||e.repeat||(e.code!=='Escape'&&e.target.closest('input,select,textarea')))return;
+    if((e.ctrlKey&&!(this.screen==='gameplay'&&this.progress.data.settings.pedKey==='Control'))||e.metaKey||e.altKey||e.repeat||(this.screen!=='incident'&&e.code!=='Escape'&&e.target.closest('input,select,textarea')))return;
     const modal=this.ui?.root.querySelector('.confirm-overlay');
     if(modal){if(e.code==='Escape')this.action('cancelConfirm');if(e.code==='Tab'){e.preventDefault();const buttons=[...modal.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();}return;}
     if(e.code==='Escape'){e.preventDefault();if(this.screen==='gameplay')this.action('pause');else if(this.screen==='paused')this.action('resume');else if(this.screen==='photo')this.action('exitPhoto');else if(this.screen==='incident')this.action('report');else if(['progress','postView','brief','dispatch','riverBrief','settings','collection','story','challenges'].includes(this.screen))this.action('back');return;}
+    if(this.screen==='incident'&&this.replay&&['Space','ArrowLeft','ArrowRight'].includes(e.code)){
+      e.preventDefault();
+      if(e.code==='Space')this.action('watch');
+      else this.replay.seek(this.replay.cursor+(e.code==='ArrowLeft'?-1:1)*.25/B.step);
+      return;
+    }
     if(this.screen!=='gameplay'||this.pause.paused)return;
     if(e.code==='Enter'&&e.target.matches('[tabindex="0"][data-action]')){e.preventDefault();e.target.click();return;}
     if(e.code==='KeyV'){this.action('routes');return;}
@@ -340,6 +356,9 @@ class App {
           this.setAim(this.stickChoice);
         }
       }
+    }else if(this.screen==='incident'&&this.replay&&(pressed(2)||pressed(14)||pressed(15))){
+      if(pressed(2))this.action('watch');
+      else this.replay.seek(this.replay.cursor+(pressed(14)?-1:1)*.25/B.step);
     }else if(pressed(1)||pressed(9)){
       if(this.screen==='results'&&pressed(1))this.action('menu');
       else this.key({code:'Escape',target:document.body,preventDefault(){}});
@@ -425,7 +444,12 @@ class App {
       if(arrival!==this.demoSpawn){this.demoSpawn=arrival;demo.spawn(arrival%4,['taxi','car','van','bus','pizza','car','truck'][arrival%7],0);}
       const caption=document.querySelector('.city-caption span:last-child');if(caption){const minutes=Math.floor(this.demo.timeOfDay*1440);caption.textContent=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');}
     }
-    const visible=this.visibleGame();
+    if(this.replay&&this.screen==='incident'){
+      if(!document.hidden&&document.hasFocus())this.replay.advance(elapsed);
+      this.view.zoom=this.replay.frame.recorded?2.1:4;
+      this.ui.updateReplay();
+    }
+    const visible=this.replay?.frame??this.visibleGame();
     const v=this.view, movingCamera=Math.abs(v.zoom-v.currentZoom)>.0001||Math.abs(v.baseAngle+.42-v.cameraAngle)>.0001;
     const refreshHUD=v.dirty||movingCamera||now-this.lastHUD>90;
     if(visible&&!document.hidden&&(v.dirty||movingCamera||['gameplay','menu','brief','photo','incident','postView'].includes(this.screen))){

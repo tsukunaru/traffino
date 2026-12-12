@@ -376,7 +376,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       if(m.serial!==v.serial)Object.assign(m,{serial:v.serial,speed:v.speed,yaw,pitch:0,roll:0,wheel:0});
       const turn=THREE.MathUtils.euclideanModulo(yaw-m.yaw+Math.PI,Math.PI*2)-Math.PI,acc=step?(v.speed-m.speed)/step:0;
       if(step){m.pitch+=(THREE.MathUtils.clamp(acc*.015,-.07,.07)-m.pitch)*Math.min(1,step*7);m.roll+=(THREE.MathUtils.clamp(-turn/step*v.speed*.018,-.08,.08)-m.roll)*Math.min(1,step*6);m.wheel+=v.speed*step/.31;}
-      if((m.speed<.2&&v.speed>=.2)||(m.speed>1&&v.speed<.2))this.burst(v.x-v.dx*v.length*.46,v.z-v.dz*v.length*.46,0xe4d5bd,3);m.speed=v.speed;m.yaw=yaw;
+      if(!game.recorded&&((m.speed<.2&&v.speed>=.2)||(m.speed>1&&v.speed<.2)))this.burst(v.x-v.dx*v.length*.46,v.z-v.dz*v.length*.46,0xe4d5bd,3);m.speed=v.speed;m.yaw=yaw;
       this.carRoot.position.set(v.x,.10+Math.sin(game.time*12+v.id)*Math.min(.025,v.speed*.004),v.z);this.carRoot.rotation.set(v.crashLeft>0?.065:0,yaw,v.crashLeft>0?(v.id%2?-.08:.08):0);this.carRoot.scale.set(1,1,1);this.carRoot.updateMatrix();const base=this.carRoot.matrix;
       const paint=v.kind==='car'?carPaint[v.serial%carPaint.length]:null;
       const blink=indicator(v,game.time),braking=m.pitch<-.009||v.held||v.speed<.1;
@@ -448,9 +448,9 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     drawRoadSite(this,game);
     const reviewing=this.photoSubject==='incident'&&game.impact;
     if(reviewing){
-      drawImpactRoutes(this,reviewing);
+      drawImpactRoutes(this,reviewing,game);
       const person=reviewing.pedestrian;
-      if(person)this.person(person.x,person.z,person.appearance,game.time,false,(1-person.direction)*Math.PI/2,false,game.isPupil(person.appearance)?classmates[person.appearance]:null);
+      if(person&&!game.recorded)this.person(person.x,person.z,person.appearance,game.time,false,(1-person.direction)*Math.PI/2,false,game.isPupil(person.appearance)?classmates[person.appearance]:null);
     }
     const hazard=game.vehicles.find(v=>v.active&&(v.crashLeft>0||v.broken>0||v.runnerAt!==null));
     const site=game.event?.kind==='works'&&game.event.phase!=='scheduled'?game.event:null;
@@ -473,7 +473,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       if(i===0)this.streetTarget.set(p.x,0,p.z);
       this.person(p.x,p.z,24+i,game.time,p.stride,p.heading);
     }
-    for(const p of this.effects)if(p.life>0){p.life=Math.max(0,p.life-step);p.x+=p.vx*step;p.z+=p.vz*step;p.y+=p.vy*step;p.vy-=3.8*step;const size=p.size*Math.min(1,p.life*5);this.instance(this.particles,p.x,Math.max(.25,p.y),p.z,size,size,size,p.color);}
+    if(!game.recorded)for(const p of this.effects)if(p.life>0){p.life=Math.max(0,p.life-step);p.x+=p.vx*step;p.z+=p.vz*step;p.y+=p.vy*step;p.vy-=3.8*step;const size=p.size*Math.min(1,p.life*5);this.instance(this.particles,p.x,Math.max(.25,p.y),p.z,size,size,size,p.color);}
     animateCity(this,game,night);
     if(this.controlling)this.guideTraffic(game);
     for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.contact,this.beams,this.lightPools,this.fumes,this.particles]){if(!mesh.count)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.flex)mesh.geometry.attributes.flex.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
@@ -490,7 +490,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       line.material=open?green.material:red.material;
     });
     if(this.lastUniform!==settings.selectedCosmetic){this.lastUniform=settings.selectedCosmetic;paintUniform(this.officerParts,COSMETICS.find(c=>c.id===this.lastUniform)?.color??0x32675f);}
-    if(game.time>this.heroUntil)this.heroState='idle';const state=this.heroState;this.heroAngle+=(THREE.MathUtils.euclideanModulo(this.heroFacing-this.heroAngle+Math.PI,Math.PI*2)-Math.PI)*Math.min(1,dt*7);this.character.rotation.y=this.heroAngle;
+    if(game.time>this.heroUntil)this.heroState='idle';const state=game.recorded?'idle':this.heroState;this.heroAngle+=(THREE.MathUtils.euclideanModulo(this.heroFacing-this.heroAngle+Math.PI,Math.PI*2)-Math.PI)*Math.min(1,dt*7);this.character.rotation.y=this.heroAngle;
     this.heroBody.position.y=state==='celebrate'?Math.abs(Math.sin(game.time*10))*.19:Math.sin(game.time*2)*.018;this.heroBody.rotation.z=state==='collision'?Math.sin(game.time*18)*.15:state==='relief'?.07:0;
     this.heroClock=(this.heroClock??0)+Math.min(.1,dt);if(!step&&state==='idle')this.heroBody.position.y=Math.sin(this.heroClock*2)*.018;
     this.arm.rotation.z=state==='stop'?-2.48:state==='danger'?-1.25:state==='celebrate'?-2.5:state==='collision'?-2:Math.sin(game.time*2)*.04;this.batonArm.rotation.z=state==='go'?1.4:state==='danger'?1.7:state==='celebrate'?2.5:state==='collision'?2:night>.5?.18:.32;this.batonArm.rotation.x=state==='go'?Math.sin(game.time*14)*.23:-.38;this.heroBody.rotation.x=state==='idle'&&night>.5?.07:0;
@@ -519,7 +519,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       else game.queuePoint(0,0,this.streetTarget);
     }
     const target=this.photoSubject==='tram'?game.tram:this.photoSubject==='crewFocus'?game.urgentVehicle:this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.photoSubject==='quay'?this.quayTarget:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
-    const street=this.photoSubject==='street'||this.photoSubject==='crewFocus'||this.photoSubject==='tram', distance=street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
-    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,this.photoSubject?(this.photoSubject==='tram'?4.65:street?6.9:this.photoSubject==='quay'?14:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,this.photoSubject==='officer'?1.78:street?1.28:this.photoSubject==='quay'?2.4:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
+    const street=this.photoSubject==='street'||this.photoSubject==='crewFocus'||this.photoSubject==='tram', distance=game.recorded?44:street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
+    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,game.recorded?32.1:this.photoSubject?(this.photoSubject==='tram'?4.65:street?6.9:this.photoSubject==='quay'?14:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,this.photoSubject==='officer'?1.78:street?1.28:this.photoSubject==='quay'?2.4:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
   }
 }

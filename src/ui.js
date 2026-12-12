@@ -1,5 +1,5 @@
 import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, timetableQuota, timetable } from './config.js';
-import { ROAD_DUTY, BRIDGE_FREIGHT, insideWorkZone, bridgeHoldsQueue } from './highway.js';
+import { ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, insideWorkZone, bridgeHoldsQueue } from './highway.js';
 import { MUSIC } from './sound.js';
 import { translator } from './i18n.js';
 // Row-major positions in the two painted 4 × 4 sheets.
@@ -27,11 +27,12 @@ export class UI {
       const label=this.t(crews?'crewSchedule':stat);
       if(!stats)return label+': '+target;
       const actual=stat==='northConvoy'||stat==='southConvoy'?stats[stat]:Math.min(stats[stat],target);
+      if(level.perfect&&stats[stat]>target)return label+' '+stats[stat]+'/'+level.runs.length+' ✓';
       if(crews&&stats[stat]>target)return label+': '+stats[stat]+'/'+level.runs.length;
       return label+': '+actual+'/'+target;
     }).join(' · ');
   }
-  button(text,action,value='',cls='',disabled=false,ic='') {return `<button class="${cls}" data-action="${action}" data-value="${value}" ${disabled?'disabled':''}>${ic?icon(ic,this.app.screen==='brief'||this.app.screen==='dispatch'):''}<span>${text}</span></button>`;}
+  button(text,action,value='',cls='',disabled=false,ic='') {return `<button class="${cls}" data-action="${action}" data-value="${value}" ${disabled?'disabled':''}>${ic?icon(ic,['brief','dispatch','riverBrief'].includes(this.app.screen)):''}<span>${text}</span></button>`;}
   render() {
     const a=this.app,t=this.t;document.documentElement.lang=a.language;document.title=a.language==='ru'?'Траффинини — Traffino':'Traffino';
     document.querySelector('#app').className=a.screen==='menu'?'at-menu':a.screen==='gameplay'?'in-game':['photo','postView','incident'].includes(a.screen)?'in-photo':'in-panel';
@@ -39,10 +40,10 @@ export class UI {
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
     else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1><p>${t('pauseHint')}</p>${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
-    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${icon('camera')}${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer','street',...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'?['quay']:[]),...(a.game.urgentVehicle?['crewFocus']:[])].map(k=>`<option value="${PHOTO_SUBJECTS.indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='street'&&a.game.highway?'bridgePost':k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
+    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${icon('camera')}${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer','street',...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'||a.view.map.lift?['quay']:[]),...(a.game.urgentVehicle?['crewFocus']:[])].map(k=>`<option value="${PHOTO_SUBJECTS.indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='quay'&&a.view.map.lift?'ferry':k==='street'&&a.game.highway?'bridgePost':k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
-    else if(a.screen==='dispatch')this.root.innerHTML=this.dispatch();
+    else if(a.screen==='dispatch'||a.screen==='riverBrief')this.root.innerHTML=this.dispatch(a.screen==='riverBrief');
     else if(a.screen==='incident')this.root.innerHTML=`<section class="post-label incident-report"><div><small>${t('incident')}</small><strong>${t(a.game.reason)}</strong>${this.impactLegend()}${a.game.reason==='jam'?`<p>${t(DIRS[a.game.jamDirection])} · ${t('queue')} ${a.game.queues[a.game.jamDirection].count} · ${t('longestWait')} ${Math.ceil(a.game.queues[a.game.jamDirection].longest)} ${t('seconds')}</p>`:''}</div>${this.button(t('report'),'report','','primary',false,'ledger')}</section>`;
     else if(a.screen==='results')this.root.innerHTML=this.results();
     else {
@@ -103,13 +104,13 @@ export class UI {
       <div class="reply-strip"><small>${t('yourReply')}</small><div>${['traffic','duty'].filter(k=>k!==topic).map(k=>this.button(question(k),'reply',k,'reply-choice')).join('')}${topic||a.progress.data.story[i]?this.button(t(first?'readyNorth':'readyDuty'),'startStory',String(i),'reply-choice ready',false,'play'):''}</div></div>
       </article></div>`;
   }
-  dispatch(){
+  dispatch(river){
     const t=this.t, discount=(this.app.progress.hasSkill('crew')?SERVICE.crewSeconds:0)+(this.app.progress.hasSkill('tow')?SERVICE.towSeconds:0);
     const range=kind=>ROAD_DUTY[kind].map(seconds=>seconds-discount).join('–')+t('seconds');
     return `<div class="brief-stage"><div class="dialogue-bar">${this.button(t('back'),'back','','',false,'back')}<span>M 17</span></div>
       <article class="brief conversation panel"><div class="conversation-scene"><figure class="mentor-print"><img src="./assets/miro-portrait.jpg" width="640" height="640" alt=""><figcaption><strong>${t('miroName')}</strong><span>${t('miroRole')}</span></figcaption></figure>
-      <div class="dialogue-lines"><h1>${t('bridgeDuty')}</h1><p class="speech-balloon">${t('bridgeBrief')}</p><p>${t('bridgeQuota')}</p></div></div>
-      <div class="reply-strip"><small>${t('chooseDispatch')}</small><div>${this.button(t('roadRepair')+' · '+range('repair'),'takeDispatch','repair','reply-choice ready')}${this.button(t('roadCrash')+' · '+range('crash'),'takeDispatch','crash','reply-choice')}${this.app.progress.grade?this.button(t('bridgeFreight')+' · +'+BRIDGE_FREIGHT.fee+' ◈','takeDispatch','freight','reply-choice'):''}</div></div></article></div>`;
+      <div class="dialogue-lines"><h1>${t(river?'riverDuty':'bridgeDuty')}</h1><p class="speech-balloon">${t(river?'riverBrief':'bridgeBrief')}</p><p>${river?t('riverQuota').replace('{goal}',RIVER_DUTY.goal).replace('{time}',RIVER_DUTY.duration).replace('{bonus}',RIVER_DUTY.perfect):t('bridgeQuota')}</p></div></div>
+      <div class="reply-strip"><small>${t(river?'contractFee':'chooseDispatch')}</small><div>${river?this.button(t('takeJob')+' · +'+RIVER_DUTY.fee+' ◈','riverStart','','reply-choice ready'):`${this.button(t('roadRepair')+' · '+range('repair'),'takeDispatch','repair','reply-choice ready')}${this.button(t('roadCrash')+' · '+range('crash'),'takeDispatch','crash','reply-choice')}${this.app.progress.grade?this.button(t('bridgeFreight')+' · +'+BRIDGE_FREIGHT.fee+' ◈','takeDispatch','freight','reply-choice'):''}${this.button(t('riverDuty')+' · +'+RIVER_DUTY.fee+' ◈','riverBrief','','reply-choice')}`}</div></div></article></div>`;
   }
   hud() {
     const t=this.t,g=this.app.game;
@@ -119,7 +120,7 @@ export class UI {
       <div class="flow-box" role="switch" tabindex="0" data-action="routes" aria-checked="${this.app.view.showRoutes}" aria-keyshortcuts="V" title="${t('routes')} · V"><span>${t('flow')}</span><strong id="hud-flow">×1.0</strong><div class="flow-track"><i id="flow-fill"></i></div></div>
       <div class="time-box" role="button" tabindex="0" data-action="pause" aria-keyshortcuts="Escape" title="${t('pause')} · Esc"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div>
     </div></header>
-    <div id="event-banner" role="status"></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside>
+    <div id="event-banner" role="status"${g.map.lift?' class="river-board"':''}></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside>
     <div class="road-controls">${DIRS.map((d,i)=>`
       <div class="road-control" id="road-${i}" role="switch" tabindex="0" data-action="toggle" data-value="${i}" aria-keyshortcuts="${['W ArrowUp','D ArrowRight','S ArrowDown','A ArrowLeft'][i]}">
         <span class="lane-key" aria-hidden="true"><kbd>${['W','D','S','A'][i]}</kbd><b class="compass">${t(d).slice(0,1)}</b></span>
@@ -180,6 +181,22 @@ export class UI {
         message=[t(order.sailing),lane,freight?.ahead?t('aheadOfLoad')+' '+freight.ahead:'',clockText].filter(Boolean).join(' · ');
       }
     }
+    else if(g.map.lift){
+      const h=g.highway,at=g.level.calls[h.trip],key=this.app.padButtons?'X':'R';
+      if(h.resume){
+        const cleared=g.directions.filter(d=>h.resume[d]).map(d=>t(DIRS[d]));
+        message=t(!h.liftTime?'clearDeck':h.angle===1?'shipCrossing':h.x===h.bank?'raising':'lowering')
+          +(h.liftTime?' · '+Math.ceil(h.remaining)+' '+t('seconds'):'')
+          +'\n'+t('afterLift')+' '+(cleared.join(' + ')||t('allStop'));
+      }else if(h.calling)message=t('callLift')+' · '+key+' · '+Math.ceil(at+g.level.window-g.elapsed)+' '+t('seconds');
+      else message=at===undefined?t('sailingsClosed'):t('nextBoat')+' '+Math.ceil(at-g.elapsed)+' '+t('seconds');
+      banner.classList.toggle('calling',h.calling);
+      const truck=g.orders.find(o=>o.status==='enroute'||o.status==='scheduled');
+      if(truck){
+        const upcoming=truck.status==='scheduled',seconds=Math.max(0,Math.ceil((upcoming?truck.at:truck.due)-g.elapsed));
+        message+='\n◆ '+t(DIRS[truck.direction])+' · '+t(upcoming?'jobArrival':'jobDeadline')+' '+seconds+' '+t('seconds');
+      }
+    }
     else if(g.highway){
       const h=g.highway,green=g.directions.find(d=>g.signals[d]);
       const status=h.phase==='open'?t('twoWay'):h.phase==='draining'?t(h.clearance>0?'towAway':'bridgeDrain'):h.requested!==null&&green===undefined?t('nextConvoy')+' · '+t(DIRS[h.requested]):green===undefined?t('pickConvoy'):t('convoyFrom')+' · '+t(DIRS[green]);
@@ -205,11 +222,15 @@ export class UI {
     }
     const aim=v.aim,d=aim?.direction;
     let title=t('gestureIdle'),tip=t('gestureHelp');
+    if(g.map.lift){
+      title=t(g.highway.resume?'prepareRoad':g.highway.calling?'callLift':'twoGreens');
+      tip=t(g.highway.resume?'prepareHint':g.highway.calling?'liftHint':'twoGreensHint').replace('{key}',this.app.padButtons?'X':'R');
+    }
     if(aim?.type==='stopAll'){title=t('allStop');tip=t('stopHint');}
     else if(aim?.type==='pedestrian'){title=t('pedButton')+' · '+t(DIRS[d]);tip=t('zebraHint');}
     else if(detour&&(!aim||aim.type==='detour')){title=flag.getAttribute('aria-label');tip=t('detourHint');}
-    else if(aim&&aim.type!=='detour'){
-      const closing=aim.type==='close'||aim.type==='toggle'&&(g.signals[d]||g.pendingGreen===d);
+    else if(aim&&aim.type!=='detour'&&aim.type!=='lift'){
+      const closing=aim.type==='close'||aim.type==='toggle'&&(g.signals[d]||g.greenQueued(d));
       title=t(DIRS[d])+' · '+t(aim.type==='direct'?'soloLane':closing?'closeLane':'openLane');
       tip=t(this.app.stickChoice?'stickRelease':aim.type==='toggle'?'sweepHint':'releaseHint');
     }else if(g.pendingGreen!=null&&!g.signals[g.pendingGreen]){
@@ -239,7 +260,7 @@ export class UI {
       el.button.classList.toggle('targeted',aim?.direction===d&&['toggle','direct','close'].includes(aim.type));
       const priority=emergency&&!emergency.committed&&emergency.direction===d;
       el.button.classList.toggle('is-priority',Boolean(priority));
-      const pending=g.pendingGreen===d&&!g.signals[d];
+      const pending=g.greenQueued(d);
       el.button.classList.toggle('is-pending',pending);
       el.button.setAttribute('aria-checked',String(g.signals[d]));
       const state=t(pending?'queuedGreen':g.signals[d]?'go':'stopped');
@@ -326,11 +347,11 @@ export class UI {
     const actions=`<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t(review?'retryShift':'retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>`;
     const firstChoices=r.periods&&!a.progress.grade&&!a.progress.data.career.learned.length?TRAINING.filter(s=>!s.requires.length&&a.progress.canLearn(s)):[];
     const score=`<div class="result-best">${t('best')}: ${a.progress.data.best[g.mode]}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow','×'+s.maxFlow.toFixed(1)],['averageWait',s.averageWait.toFixed(1)+t('seconds')],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div>`;
-    return `<div class="panel-wrap"><section class="panel results">${icon(g.reason==='complete'?'trophy':g.reason==='quit'?'board':'beacon')}<span class="eyebrow">${t('results')} · ${t(g.mode==='story'?'shift'+g.shift:g.highway?(g.contract?'bridgeFreight':'bridgeDuty'):g.mode)}</span><h1>${t(g.reason)}</h1>${review}${r.medal?`<div class="result-medal medal-${r.medal}">★ <span>${t(['','bronze','silver','gold'][r.medal])}</span> ★</div>`:''}
+    return `<div class="panel-wrap"><section class="panel results">${icon(g.reason==='complete'?'trophy':g.reason==='quit'?'board':'beacon')}<span class="eyebrow">${t('results')} · ${t(g.mode==='story'?'shift'+g.shift:g.highway?(g.map.lift?'riverDuty':g.contract?'bridgeFreight':'bridgeDuty'):g.mode)}</span><h1>${t(g.reason)}</h1>${review}${r.medal?`<div class="result-medal medal-${r.medal}">★ <span>${t(['','bronze','silver','gold'][r.medal])}</span> ★</div>`:''}
     ${review?'':score}${actions}
     <div class="unlock-list">${a.progress.dirty?this.button(t('retrySave'),'retrySave'):''}${(a.unlocks??[]).map(text=>`<p>★ ${text}</p>`).join('')}</div>${ready?this.button(t('readyChallenges')+': '+ready,'challenges','','ready-reward',false,'star'):''}
-    <p class="settlement-note">${g.contract&&g.reason!=='goal'?this.objectives(g.contract,s)+' · ':''}${t(r.periods?'dutyPaid':'unpaid')}${r.periods?' · '+r.periods:''}</p><div class="pay-slip"><div><small>${t('earnedPay')}</small><b>◈ ${r.wages-r.premium}</b>${r.premium?`<small>${t('skill_dividend')} · + ${r.premium}</small>`:''}</div><div><small>${t('shiftBonus')}</small><b>◈ ${r.bonus}</b>${r.clean?`<small>${t('skill_cleanPay')} · +${r.clean}</small>`:''}${g.tightPlan?`<small>${t('skill_volume')} · +${r.plan}</small>`:''}${g.contract&&r.periods?`<small>${t('contractFee')} · ◈ ${g.contract.fee}</small>`:''}</div>${this.button(t('readyToEquip'),'progress','','',false,'ledger')}</div>
-    <details><summary>${t('shiftFigures')}</summary>${review?score:''}<div class="stats-list">${['buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','longestWait','longestQueue','rushHours','eventsCompleted',...(g.circuit?['circuits']:[]),...(g.highway?['northConvoy','southConvoy']:[])].map(k=>`<span>${t(k==='emergencyFailed'?'emergencyFailedStat':k)}<b>${Math.round(s[k])}</b></span>`).join('')}</div></details>
+    <p class="settlement-note">${g.contract&&g.reason!=='goal'?this.objectives(g.contract,s)+' · ':''}${t(r.periods?'dutyPaid':'unpaid')}${r.periods?' · '+r.periods:''}</p><div class="pay-slip"><div><small>${t('earnedPay')}</small><b>◈ ${r.wages-r.premium}</b>${r.premium?`<small>${t('skill_dividend')} · + ${r.premium}</small>`:''}</div><div><small>${t('shiftBonus')}</small><b>◈ ${r.bonus}</b>${r.clean?`<small>${t('skill_cleanPay')} · +${r.clean}</small>`:''}${r.perfect?`<small>${t('perfectRiver')} · +${r.perfect}</small>`:''}${g.tightPlan?`<small>${t('skill_volume')} · +${r.plan}</small>`:''}${g.contract&&r.periods?`<small>${t('contractFee')} · ◈ ${g.contract.fee}</small>`:''}</div>${this.button(t('readyToEquip'),'progress','','',false,'ledger')}</div>
+    <details><summary>${t('shiftFigures')}</summary>${review?score:''}<div class="stats-list">${['buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','longestWait','longestQueue','rushHours','eventsCompleted',...(g.circuit?['circuits']:[]),...(g.map.lift?['sailings','onSchedule']:g.highway?['northConvoy','southConvoy']:[])].map(k=>`<span>${t(k==='emergencyFailed'?'emergencyFailedStat':k)}<b>${Math.round(s[k])}</b></span>`).join('')}</div></details>
     ${firstChoices.length?`<div class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><div><b>${t('miroName')}</b> ${t('firstKit')}<div class="button-row">${firstChoices.map(s=>this.button(t('skill_'+s.id)+' · '+s.cost+' ◈','shopSkill',s.id)).join('')}</div></div></div>`:a.progress.data.runs===1&&r.periods?`<p class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><span><b>${t('miroName')}</b> ${t('firstPurchase')}</span></p>`:''}${r.periods&&a.platform.rewardedAvailable?this.button(t(a.progress.data.adRewardRun===a.progress.data.runs?'claimed':'watchAd')+(a.progress.data.adRewardRun===a.progress.data.runs?'':' · +'+AD_COINS+' ◈'),'rewarded','','reward-ad',a.transitioning||a.progress.data.adRewardRun===a.progress.data.runs):''}${r.periods&&a.platform.rewardedAvailable?`<small class="ad-explanation">${t('adCosmetic')}</small>`:''}</section></div>`;
   }
   collection() {

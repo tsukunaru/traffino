@@ -296,5 +296,23 @@ Object.assign(strings.en,{
   nightLock:'Complete shift 5',nextCrew:'Next up',crewSchedule:'Crews on time',
   coach_quit:'Pay comes at the end of a full duty once its quota is met. We can try again with the same traffic.'
 });
+Object.assign(strings.ru,{
+  ferry:'Теплоход',riverDuty:'Разводной мост',riverBrief:'Открой оба въезда. На вызов у тебя 15 секунд. Нажми на теплоход или R. Если грузовик с ромбом уже у моста, сначала выпусти его.',
+  riverQuota:'За {time} с пропусти {goal} машин. Нужны два прохода теплохода и два грузовика в срок. За все шесть рейсов получишь ещё {bonus} ◈.',
+  sailings:'Проходы',perfectRiver:'Все шесть рейсов',nextBoat:'Вызов теплохода через',callLift:'Развести мост',clearDeck:'Ждём последнюю машину',
+  raising:'Мост поднимается',shipCrossing:'Теплоход идёт',lowering:'Мост опускается',afterLift:'Затем',sailingsClosed:'Вызовов больше нет',
+  liftHint:'Нажми на теплоход или {key}',prepareRoad:'Настрой въезды заранее',prepareHint:'Жёлтый сменится зелёным после спуска',
+  twoGreens:'Две свободные полосы',twoGreensHint:'Открой оба въезда · W и S',ferryMissed:'Теплоход пропустил рейс',ferryPassed:'Теплоход прошёл',
+  coach_sailings:'У тебя 15 секунд на ответ. Нажми на теплоход со стрелкой. Мост сам дождётся последней машины.'
+});
+Object.assign(strings.en,{
+  ferry:'River ferry',riverDuty:'Drawbridge',riverBrief:'Open both lanes. When the ferry calls, tap it or press R within 15 seconds. If a truck marked with a diamond is already at the bridge, let it through first.',
+  riverQuota:'Pass {goal} vehicles in {time} s. Make two ferry crossings and get two trucks through on time. All six trips earn an extra {bonus} ◈.',
+  sailings:'Crossings',perfectRiver:'All six trips',nextBoat:'Ferry call in',callLift:'Raise bridge',clearDeck:'Waiting for the last vehicle',
+  raising:'Raising bridge',shipCrossing:'Ferry crossing',lowering:'Lowering bridge',afterLift:'Next',sailingsClosed:'No more calls',
+  liftHint:'Tap the ferry or press {key}',prepareRoad:'Set the next greens',prepareHint:'Amber turns green when the bridge is down',
+  twoGreens:'Both lanes available',twoGreensHint:'Open both approaches · W and S',ferryMissed:'Ferry trip missed',ferryPassed:'Ferry through',
+  coach_sailings:'Answer each call within 15 seconds. Tap the ferry under the arrow. The bridge will wait for the last vehicle.'
+});
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}
 

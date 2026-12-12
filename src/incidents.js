@@ -42,9 +42,9 @@ export function drawRoadSite(view,game) {
       const north=d===0,side=north?-1:1;
       const x=side*(game.map.width/2+.63),z=side*(game.map.entry+2.6);
       view.person(x,z,-3-d,game.time,false,north?Math.PI-.46:-.46,game.signals[d]?'waveThrough':'holdTraffic');
-      if(d===(h.requested??h.blocked))view.streetTarget.set(x,0,z);
+      if(d===(h.requested??h.blocked??0))view.streetTarget.set(x,0,z);
     }
-    if(h.phase==='open')return;
+    if(h.phase==='open'||h.kind==='river')return;
     const lane=h.blocked===0?-game.map.lane:game.map.lane, side=Math.sign(lane);
     const cleared=h.clearance??0;
     for(const end of [-1,1]){

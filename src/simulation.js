@@ -2,7 +2,7 @@ import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVIC
 import { makeRoutes, conflictMatrix, sample, overlaps, rotate } from './routes.js';
 import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from './systems.js';
 
-import { HIGHWAY, ROAD_DUTY, BRIDGE_FREIGHT, highwayIncident, highwayRoute, selectConvoy, updateConvoy, bridgeHoldsQueue } from './highway.js';
+import { HIGHWAY, ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, requestLift, highwayIncident, highwayRoute, selectConvoy, updateConvoy, bridgeHoldsQueue } from './highway.js';
 
 export class Simulation {
   constructor({ mode='endless', shift=0, map=INTERSECTIONS[0], seed, emit=()=>{}, director=true, skills=[], radio=skills.includes('radio'), survey=skills.includes('survey'), crew=skills.includes('crew'), incident='repair', tightPlan=false } = {}) {
@@ -13,7 +13,11 @@ export class Simulation {
       this.contract={...this.contract,runs:timetable(this.contract,radio,this.tightPlan)};
       map=INTERSECTIONS.find(m=>m.id===this.contract.district);
     }
-    if(mode==='highway'){map=HIGHWAY;if(incident==='freight')this.contract=BRIDGE_FREIGHT;}
+    if(mode==='highway'){
+      map=HIGHWAY;
+      if(incident==='freight')this.contract=BRIDGE_FREIGHT;
+      if(incident==='river'){map={...HIGHWAY,lift:true};this.contract=RIVER_DUTY;}
+    }
     this.mode=mode; this.shift=shift; this.map=map; this.emit=emit; this.rng=random(seed); this.seed=seed;
     this.emergencyLimit = B.emergencyTimer + (radio ? SERVICE.radioSeconds : 0);
     this.warningSeconds = B.eventWarning + (survey ? SERVICE.warningLead : 0);
@@ -52,7 +56,8 @@ export class Simulation {
     }
     this.renderVehicles=this.vehicles;
     if(mode==='highway'){
-      this.highway=highwayIncident(this,incident==='crash'||incident==='freight'?'crash':'repair');
+      this.highway=highwayIncident(this,incident==='freight'?'crash':incident);
+      if(map.lift)this.stats.sailings=0;
       this.renderVehicles=this.vehicles.concat(this.highway.vehicles);
       this.stats.northConvoy=this.stats.southConvoy=0;
       for(const d of this.directions){
@@ -64,13 +69,16 @@ export class Simulation {
   }
 
   get pendingGreen(){return this.highway?.requested??this.handoff;}
+  greenQueued(d){return this.highway?.resume?.[d]??(this.pendingGreen===d&&!this.signals[d]);}
   handoffBusy(direction){
     return this.vehicles.some(v=>v.active&&v.direction!==direction&&v.committed&&v.s-v.length/2<=v.route.exitS+1.6)
       ||this.people.some(p=>p.active&&!p.schoolStep);
   }
   command({type,direction}) {
     if (!this.running) return;
+    if(type==='lift')return requestLift(this);
     if (type === 'stopAll') {
+      this.highway?.resume?.fill(false);
       this.handoff=null;
       if(this.highway)this.highway.requested=null;
       for (const car of this.vehicles) if (car.active && car.runnerAt !== null && !car.committed) {
@@ -97,7 +105,13 @@ export class Simulation {
       if(this.tutorial<2 && direction!==0) return;
       if(this.tutorial===1 && this.stats.passed===0 && this.signals[0]) return;
       // A sweep is a deliberate state, even if a convoy is already queued.
-      const selected=this.signals[direction]||this.pendingGreen===direction;
+      const selected=this.signals[direction]||this.greenQueued(direction);
+      const resume=this.highway?.resume;
+      if(resume){
+        if(type==='direct')resume.fill(false);
+        resume[direction]=type==='direct'||type==='toggle'&&!selected;
+        return;
+      }
       if(this.handoff!==null){
         if(type==='close'&&this.handoff!==direction)return;
         if(type==='direct'&&this.handoff===direction)return;

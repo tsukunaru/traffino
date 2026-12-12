@@ -156,6 +156,9 @@ export class Progress {
       }
       if(game.contract){
         bonus+=game.contract.fee;if(Object.hasOwn(this.data.contracts,game.mode))this.data.contracts[game.mode]++;
+        if(game.contract.perfect&&game.stats.sailings===game.contract.calls.length&&game.stats.onSchedule===game.orders.length){
+          this.payroll.perfect=game.contract.perfect;bonus+=game.contract.perfect;
+        }
         if(game.tightPlan&&game.stats.onSchedule>timetableQuota(game.contract)){
           this.payroll.plan=SERVICE.planBonus;bonus+=SERVICE.planBonus;
         }

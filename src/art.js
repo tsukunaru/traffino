@@ -671,6 +671,81 @@ function streetBench(v,g,x,z){
   for(let i=0;i<8;i++)box(1.68+Math.sin(i*.785)*.27,.708,Math.cos(i*.785)*.27,.05,.57,.05,0x79ab8d);
 }
 
+// The steel leaves turn about the two abutments. Rails, paint and ribs follow the same hinge.
+function drawLiftBridge(v,h,time,night){
+  v.quayTarget=h;
+  const p=PALETTE,root=v.sceneryRoot??=new THREE.Object3D();
+  const part=(x,y,z,w,height,d,color,rx=0,ry=0,rz=0,batch=v.cars)=>
+    v.instance(batch,x,y,z,w,height,d,color,rx,ry,rz,root.matrix);
+  const pivot=(x,y,z,rx,rz=0)=>{
+    root.position.set(x,y,z);root.rotation.set(rx,0,rz);root.updateMatrix();
+  };
+  for(const s of [-1,1]){
+    pivot(0,0,s*5.8,s*h.angle*1.21);
+    part(0,.015,-s*2.9,9.65,.29,5.75,p.stone);
+    part(0,.15,-s*2.9,8,.12,5.74,p.road);
+    for(const z of [1.45,4.35])part(0,.221,-s*z,.11,.018,1.45,p.cream);
+    for(const edge of [-1,1]){
+      part(edge*3.84,.221,-s*2.9,.075,.018,5.74,p.cream);
+      part(edge*4.52,-.04,-s*2.9,.28,.59,5.72,0x345766);
+      part(edge*4.48,1.11,-s*2.9,.16,.17,5.65,0x518589);
+      for(let j=0;j<4;j++){
+        part(edge*4.48,.65,-s*(.65+j*1.64),.16,1.05,.17,0x41676c);
+        if(j<3)part(edge*4.48,.64,-s*(1.47+j*1.64),.1,1.8,.11,0x9eb7af,(j%2?1:-1)*1.1);
+      }
+      part(edge*4.48,1.22,-s*5.51,.21,.18,.23,h.angle?p.yellow:p.cream,0,0,0,v.lights);
+    }
+    for(const z of [.35,2.88,5.44])part(0,-.17,-s*z,8.94,.19,.25,0x53757b);
+    for(const x of [-3.6,-1.2,1.2,3.6])part(x,-.15,-s*2.9,.24,.31,5.66,0x345766);
+
+    // Barriers swing over the inbound lanes only.
+    pivot(s*4.27,1.24,s*12.23,0,-s*(1-h.gate)*1.50);
+    part(-s*2.09,0,0,4.19,.24,.18,p.white);
+    for(let i=0;i<5;i++)part(-s*(.45+i*.81),0,0,.4,.252,.2,0xd94736);
+    part(-s*4.14,0,0,.22,.29,.26,h.resume?0xff542d:p.yellow,0,0,0,v.lights);
+  }
+
+  // A double-ended passenger boat shuttles between the two landings.
+  const wake=Math.max(0,1-Math.abs(h.x)/15);
+  pivot(h.x,Math.sin(time*1.82)*.046,h.z,Math.sin(time*1.34)*.023);
+  part(0,.04,0,7.36,.91,2.55,0x25445a);
+  part(0,.42,0,7.48,.32,2.63,0xdf6141);
+  part(0,.66,0,7.42,.19,2.72,p.cream);
+  part(0,1.34,0,4.95,1.25,2.24,0xffe6b6);
+  part(0,2.01,0,5.46,.21,2.56,0x378384);
+  part(0,2.52,0,2.36,.85,1.83,p.white);
+  part(0,3.01,0,2.65,.21,2.05,0xd95132);
+  part(0,3.52,0,.095,1.01,.095,p.ink);
+  part(0,3.78,0,.89,.075,.075,p.ink);
+  part(0,4.06,0,.18,.17,.18,0xffed9b,0,0,0,v.lights);
+  for(const s of [-1,1]){
+    for(let n=-2;n<=2;n++)part(n*.91,1.53,s*1.123,.69,.58,.065,night>.34?0xffd690:0x31516a,0,0,0,night>.34?v.lights:v.cars);
+    if(night>.1)part(0,-.254,s*1.44,7,2.4,1,0xffbb63,-Math.PI/2,0,0,v.lightPools);
+    for(const x of [-.54,.54])part(x,2.56,s*.92,.88,.48,.055,0x284859);
+    for(const z of [-.4,.4])part(s*1.18,2.56,z,.055,.48,.61,0x284859);
+    part(s*1.93,2.38,0,.48,.74,.54,p.ink);
+    part(s*1.93,2.61,0,.51,.18,.57,p.yellow);
+    for(const z of [-1.22,1.22]){
+      part(s*3.03,1.15,z,1.12,.084,.085,p.white);
+      for(const x of [2.57,3.5])part(s*x,.94,z,.08,.51,.08,p.white);
+    }
+    part(s*3.5,1.15,0,.09,.09,2.46,p.white);
+    for(const x of [-2.7,-1.35,1.35,2.7])part(x,.21,s*1.32,.42,.18,.42,p.ink,Math.PI/2,0,0,v.wheels);
+    if(wake>.01)for(let i=0;i<6;i++){
+      const n=(time*2+i)%6;
+      part(Math.sign(h.bank)*(3.45+n*.6*wake),-.21,s*(.82+n*.29),.69,.13,.29*wake,0xd0f1e7,0,-s*Math.sign(h.bank)*.47,0,v.particles);
+    }
+    const x=s*15;
+    v.person(x-s*.9,-3.29,33+s,time,false,Math.atan2(h.x-x,3),h.resume&&s*h.bank>0?'guide':null);
+    v.person(x+s*.50,-4.32,39+s,time,false,Math.atan2(h.x-x,4));
+    if(h.calling&&v.controlling){
+      const y=5.22+Math.sin(time*4)*.22;
+      part(s*.44,y-.12,0,1.42,.39,.5,p.ink,0,0,s*.65);
+      part(s*.44,y,0,1.27,.32,.48,v.aim?.type==='lift'?0xfff8d4:0xffc33c,0,0,s*.65,v.lights);
+    }
+  }
+}
+
 function riverBridge(v){
   const g=v.city,p=PALETTE, road=v.map;
   const box=(...args)=>v.box(g,...args);
@@ -679,25 +754,60 @@ function riverBridge(v){
   box(0,-.37,0,42.7,.15,11.1,0x68b1ba);
   for(const side of [-1,1])for(let i=0;i<13;i++){
     const x=side*(6.35+(i*3.37)%13.72),z=Math.sin(2.9*i)*4;
-    if(x>11&&x<18&&z>2)continue;
+    if(x>11&&x<18&&z>2||road.lift&&Math.abs(x)>11&&z< -1.7)continue;
     box(x,-.282,z,.46+i%4*.36,.018,.07,0xa0cbc3).userData.ripple=i;
   }
   for(const z of [-4.9,4.9])box(0,-.58,z,road.width+1.6,.95,1.6,0xb8a78b);
-  box(0,.015,0,road.width+1.65,.29,65.8,p.stone);
-  box(0,.15,0,road.width,.12,65.7,p.road);
-  for(let z=-31;z<=31;z+=3)box(0,.221,z,.11,.018,1.45,p.cream);
-  for(const side of [-1,1]){
-    box(side*3.84,.221,0,.075,.018,65,p.cream);
-    for(const z of [-9,9])box(side*4.38,.33,z,.70,.27,6,p.stone);
-    box(side*4.55,-.05,0,.24,.46,15.9,0x455b59);
-    for(let i=0;i<8;i++){
-      const z=-7.5+i*2.15;
-      box(side*4.48,.75,z,.18,1.22,.23,0x526e6a);
-      box(side*4.48,.31,z,.37,.11,.44,0x435355);
-      if(i<7)box(side*4.48,.77,z+1.075,.095,2.25,.095,0x779181).rotation.x=(i%2?1:-1)*1.27;
-      if(i%2===0)box(side*4.59,1.08,z,.06,.10,.26,p.cream);
+  if(road.lift){
+    for(const s of [-1,1]){
+      // Timber landing with a ticket kiosk on each side of the channel.
+      const quay=s*15,kiosk=quay+s*2.35;
+      box(quay,-.09,-4.15,7.23,.42,3.98,0x875a46);
+      for(let i=0;i<16;i++)box(quay+(i-7.5)*.45,.16,-4.15,.42,.1,3.98,i%3?0xd89a62:0xd08b53);
+      for(const end of [-1,1]){
+        v.mesh(g,'cylinder',quay+end*3.42,.09,-2.36,.33,1.44,.33,0x54433c);
+        v.mesh(g,'cylinder',quay+end*3.42,.82,-2.36,.37,.11,.37,p.yellow);
+      }
+      box(kiosk,1.25,-4.65,1.94,2.16,1.94,s<0?0x318076:0xc85339);
+      box(kiosk,1.52,-3.66,1.56,1.03,.10,p.glass).material=v.shopWindowMaterial;
+      const pole=quay-s*3.13;
+      v.mesh(g,'cylinder',pole,1.68,-5.7,.14,3.15,.14,p.ink);
+      v.mesh(g,'cylinder',pole,3.16,-5.7,.37,.56,.37,p.yellow).material=v.lampMaterial;
+      v.mesh(g,'cone',pole,3.53,-5.7,.69,.34,.69,p.ink);
+      v.lampPositions.push({x:pole+s*.8,z:-4.7});
+      box(kiosk,1.51,-3.59,.08,1.06,.08,p.cream);
+      box(kiosk,1.01,-3.55,1.73,.14,.35,p.cream);
+      box(kiosk,2.36,-4.65,2.24,.22,2.25,p.cream);
+      for(let i=-2;i<=2;i++)box(kiosk+i*.43,2.13,-3.36,.43,.13,.94,i%2?p.cream:p.yellow).rotation.x=.26;
+      box(0,.015,s*19.35,9.65,.29,27.1,p.stone);
+      box(0,.15,s*19.32,8,.12,27.04,p.road);
+      for(const side of [-1,1]){
+        box(side*3.84,.221,s*19.25,.075,.018,26.9,p.cream);
+        box(side*4.48,.37,s*6.28,.67,.64,.77,0x345766);
+        v.mesh(g,'cylinder',side*4.49,.42,s*6,.63,.77,.63,p.yellow).rotation.z=Math.PI/2;
+      }
+      box(s*4.27,.81,s*12.23,.54,1.31,.53,p.yellow);
+      box(s*4.27,1.22,s*12.23,.56,.45,.57,p.ink);
     }
-    for(const y of [.67,1.13])box(side*4.48,y,0,.16,.16,16.2,0x688b7d);
+  }else{
+    box(0,.015,0,road.width+1.65,.29,65.8,p.stone);
+    box(0,.15,0,road.width,.12,65.7,p.road);
+    for(const side of [-1,1])box(side*3.84,.221,0,.075,.018,65,p.cream);
+  }
+  for(let z=-31;z<=31;z+=3)if(!road.lift||Math.abs(z)>6.6)box(0,.221,z,.11,.018,1.45,p.cream);
+  for(const side of [-1,1]){
+    for(const z of [-9,9])box(side*4.38,.33,z,.70,.27,6,p.stone);
+    if(!road.lift){
+      box(side*4.55,-.05,0,.24,.46,15.9,0x455b59);
+      for(let i=0;i<8;i++){
+        const z=-7.5+i*2.15;
+        box(side*4.48,.75,z,.18,1.22,.23,0x526e6a);
+        box(side*4.48,.31,z,.37,.11,.44,0x435355);
+        if(i<7)box(side*4.48,.77,z+1.075,.095,2.25,.095,0x779181).rotation.x=(i%2?1:-1)*1.27;
+        if(i%2===0)box(side*4.59,1.08,z,.06,.10,.26,p.cream);
+      }
+      for(const y of [.67,1.13])box(side*4.48,y,0,.16,.16,16.2,0x688b7d);
+    }
     for(let z=-28;z<=29;z+=6)if(Math.abs(z)>10&&(side*z>0||Math.abs(z)>=20)){
       box(side*4.8,.60,z,.19,.99,.23,p.white);
       box(side*4.8,.87,z,.20,.20,.24,p.ink);
@@ -731,6 +841,7 @@ function riverBridge(v){
   for(const side of [-1,1])for(let i=0;i<9;i++){
     const x=side*(5.4+i*1.76),z=(i%2?1:-1)*(5.23+i%3*.15);
     if(x>12&&x<17&&z>0)continue;
+    if(road.lift&&z<0&&Math.abs(x)>10.9&&Math.abs(x)<19.2)continue;
     v.mesh(g,'sphere',x,-.18,z,.74+i%3*.22,.48,.67,0xa7a68f);
     for(let j=0;j<3;j++)box(x+.33+j*.12,.05+j%2*.14,z-.15,.07,.75+j%2*.23,.07,0x8f9c57).rotation.z=(j-1)*.17;
   }
@@ -746,6 +857,7 @@ function riverBridge(v){
   for(const side of [-1,1])for(const end of [-1,1])for(let n=0;n<11;n++){
     const x=side*(7.1+n*1.25),z=end*(5.78+.29*Math.sin(n));
     if(x>12&&x<17&&z>0)continue;
+    if(road.lift&&z<0&&Math.abs(x)>10.9&&Math.abs(x)<19.2)continue;
     v.mesh(g,'sphere',x,-.185,z,.98+Math.sin(n)*.37,.64,1.11,0x8c9382);
     for(let k=0;k<4;k++){
       const dx=x+(k-1.5)*.136;
@@ -952,6 +1064,7 @@ export function buildCity(v) {
 
 export function animateCity(v,game,night){
   const still=v.reducedMotion||v.qualityLevel==='low',time=still?0:game.time;
+  if(v.map.lift)drawLiftBridge(v,game.highway,time,night);
   if(time!==v.lastBreeze){
     v.lastBreeze=time;
     // Keep baked rotations and scales. Only translations change so shadows follow the same meshes.

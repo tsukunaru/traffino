@@ -7,6 +7,49 @@ import { Progress } from '../src/progress.js';
 
 function tick(g,seconds) { for(let i=0;i<Math.ceil(seconds*60)&&g.running;i++)g.tick(); }
 
+test('a lift waits for the last bumper, preserves a queued signal and can be cancelled with all stop',()=>{
+  const g=new Simulation({mode:'highway',incident:'river',director:false,seed:2}),h=g.highway;
+  g.command({type:'lift'});assert.equal(h.phase,'open');
+  tick(g,6);g.command({type:'toggle',direction:0});tick(g,2.1);
+  assert.ok(h.calling&&g.vehicles.some(insideWorkZone));
+  g.command({type:'lift'});g.command({type:'lift'});
+  assert.ok(g.greenQueued(0)&&!g.signals[0]);
+  g.command({type:'stopAll'});assert.ok(!g.greenQueued(0));
+  g.command({type:'direct',direction:2});
+  assert.ok(!g.greenQueued(0)&&g.greenQueued(2));
+  let sawTail=false;
+  while(h.resume&&g.time<40){
+    if(g.vehicles.some(insideWorkZone)){
+      if(g.vehicles.some(v=>insideWorkZone(v)&&v.s>v.route.exitS))sawTail=true;
+      assert.equal(h.gate,0);
+    }
+    assert.ok(!g.signals.some(Boolean));g.tick();
+  }
+  assert.ok(sawTail);assert.equal(g.stats.sailings,1);
+  assert.deepEqual(g.signals,[false,false,true,false]);
+});
+
+test('drawbridge payroll requires both timetables, with one premium for all six trips',()=>{
+  for(const [delays,paid,perfect] of [[[7,0,9],true,true],[[7,16,9],true,false],[[0,0,0],false,false],[[16,16,16],false,false]]){
+    const g=new Simulation({mode:'highway',incident:'river',seed:2}),h=g.highway,p=new Progress();p.start();
+    for(const direction of g.directions)g.command({type:'toggle',direction});
+    while(g.running){
+      if(h.calling&&g.elapsed>=g.level.calls[h.trip]+delays[h.trip])g.command({type:'lift'});
+      g.tick();
+      if(h.gate>0)assert.ok(!g.vehicles.some(insideWorkZone));
+      if(h.angle>0)assert.equal(h.gate,1);
+      if(Math.abs(h.x)<9)assert.equal(h.angle,1);
+    }
+    assert.equal(g.stats.collisions,0);assert.equal(g.reason,paid?'complete':'goal');
+    assert.equal(g.stats.sailings,delays.filter(t=>t<g.level.window).length);
+    const reward=p.finish(g);
+    assert.equal(reward.perfect??0,perfect?12:0);
+    assert.equal(reward.bonus,paid?28+(perfect?12:0):0);
+    assert.equal(reward.coins,paid?g.stats.passed+reward.bonus:0);
+    assert.equal(p.finish(g),reward);assert.equal(p.data.coins,reward.coins);
+  }
+});
+
 test('a queue cannot time out while the recovery crew controls both signals',()=>{
   const g=new Simulation({mode:'highway',director:false}),lane=g.lanes[0];
   for(const car of g.vehicles.filter(v=>v.active&&v.direction===0)){car.held=true;car.length=10;lane.push(car);}

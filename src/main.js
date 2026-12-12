@@ -1,5 +1,6 @@
 import 'core-js/stable';
 import { Simulation } from './simulation.js';
+import { updateConvoy } from './highway.js';
 import { BALANCE as B, INTERSECTIONS, CONTRACTS } from './config.js';
 import { PauseState, InputCommands } from './systems.js';
 import { Progress, parseSave, selectSave, futureSave } from './progress.js';
@@ -73,14 +74,25 @@ class App {
   syncActivity() {
     const active=this.screen==='gameplay'&&!this.pause.paused&&this.game?.running;
     this.platform?.gameplay(Boolean(active));
-    const menu=['menu','settings','brief','story','collection','challenges','progress','dispatch','postView'].includes(this.screen);
+    const menu=['menu','settings','brief','story','collection','challenges','progress','dispatch','riverBrief','postView'].includes(this.screen);
     this.audio.pause(!active,[...this.pause.reasons].some(r=>r!=='screen'),menu);
     if(!active){this.input.clear();this.cancelGesture();}
     this.accumulator=0;
   }
+  visibleGame(screen=this.screen) {
+    return this.riverPreview??(this.game&&['gameplay','paused','results','photo','incident'].includes(screen)?this.game:this.demo);
+  }
   show(screen) {
     if(screen==='brief')this.dialogueTopic=null;
-    const visible=this.game&&['gameplay','paused','results','photo','incident'].includes(screen)?this.game:this.demo;
+    this.riverPreview=null;
+    if(screen==='riverBrief'){
+      // An isolated crossing behind the briefing. No game clock, orders or profile events.
+      const preview=this.riverPreview=new Simulation({mode:'highway',incident:'river',director:false,seed:17});
+      preview.timeOfDay=.47;preview.highway.calling=true;
+      preview.command({type:'lift'});updateConvoy(preview,5.8);
+    }
+    this.view.previewBridge=Boolean(this.riverPreview);
+    const visible=this.visibleGame(screen);
     if(visible&&this.view.boundGame!==visible){this.view.setMap(visible.map);this.view.bind(visible);}
     if(['brief','progress','postView','results','incident'].includes(screen))this.ui?.toastElement.classList.remove('show');
     this.screen=screen;this.pause.set('screen',screen!=='gameplay');this.syncActivity();this.ui?.render();
@@ -136,6 +148,10 @@ class App {
       if(coins)this.audio.event('reward');
     }
     if(name==='emergencyFailed')this.ui?.toast('emergencyFailed');
+    if(name==='ferryCall')this.audio.event('eventWarning',this.game.highway);
+    if(name==='liftRequested')this.audio.event('bell',this.game.highway);
+    if(name==='ferryPassed'){this.audio.event('cargo',this.game.highway);this.ui.toast('ferryPassed');}
+    if(name==='ferryMissed')this.ui.toast('ferryMissed');
     if(name==='highwayClear'){this.ui.toast('twoWay');this.audio.event('mission');}
     if(name==='eventEnded')this.ui?.toast('eventEnd');
     if(name==='collision') {this.impactDirection=data.direction;this.view.shakeLeft=.6;if(this.progress.data.settings.haptics)try{navigator.vibrate?.(80);}catch{}}
@@ -182,6 +198,8 @@ class App {
     }
     if(name==='routes') {this.view.showRoutes=!this.view.showRoutes;this.ui.root.querySelector('[data-action="routes"]')?.setAttribute('aria-checked',String(this.view.showRoutes));return;}
     if(name==='dispatch'&&this.screen==='menu')this.show('dispatch');
+    else if(name==='riverBrief'&&this.screen==='dispatch')this.show('riverBrief');
+    else if(name==='riverStart'&&this.screen==='riverBrief'){this.dispatchKind='river';this.start('highway');}
     else if(name==='takeDispatch'&&this.screen==='dispatch'&&(['repair','crash'].includes(value)||value==='freight'&&this.progress.grade>0)){this.dispatchKind=value;this.start('highway');}
     else if(['contract','tightContract'].includes(name)&&this.screen==='story'&&this.progress.canTakeContract(value))this.start(value,0,name==='tightContract');
     else if(name==='shiftTab'&&this.screen==='story'&&['story','contracts'].includes(value)){
@@ -219,7 +237,7 @@ class App {
     else if(name==='back'){
       if(this.screen==='postView'){this.view.inspectPost=false;this.view.zoom=1;this.view.baseAngle=0;this.show('progress');this.ui.root.querySelector('[data-action="postView"]').focus();}
       else {
-        const from=this.screen, target=from==='settings'?this.settingsBack??'menu':from==='brief'?'story':from==='progress'?this.progressBack??'menu':from==='challenges'?this.missionBack??'menu':'menu';
+        const from=this.screen, target=from==='riverBrief'?'dispatch':from==='settings'?this.settingsBack??'menu':from==='brief'?'story':from==='progress'?this.progressBack??'menu':from==='challenges'?this.missionBack??'menu':'menu';
         this.show(target);
         const button=this.ui.root.querySelector(from==='brief'?'[data-action="brief"][data-value="'+this.shift+'"]':'[data-action="'+from+'"]');
         button?.focus({preventScroll:true});
@@ -262,20 +280,25 @@ class App {
       const streetAngle=bridge?((bridge.requested??bridge.blocked)===0?2.16:-.98):this.game.mode==='schoolRun'?-.72:.62;
       const crew=this.game.urgentVehicle;
       const crewAngle=crew?Math.atan2(crew.dx,crew.dz)+.45:0;
-      this.view.baseAngle=[0,this.view.heroAngle-.15,streetAngle,this.view.incidentAngle,.88,crewAngle>Math.PI?crewAngle-2*Math.PI:crewAngle][value];
+      this.view.baseAngle=[0,this.view.heroAngle-.15,streetAngle,this.view.incidentAngle,this.game.map.lift?.74:.88,crewAngle>Math.PI?crewAngle-2*Math.PI:crewAngle][value];
       this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
     }else if(key==='filter'){this.photoFilter=value;this.view.host.style.filter=['','sepia(.15) saturate(1.12)','hue-rotate(12deg) saturate(.85)'][value]??'';}else if(key==='angle')this.view.baseAngle=value;else this.view.zoom=value;this.view.resize();}
+  contextAction(){
+    if(this.game.highway?.calling)return this.sendGesture({type:'lift'});
+    const car=this.game.detourOption()?.car;
+    if(car)this.action('detour',car.serial);
+  }
   key(e) {
     if((e.ctrlKey&&!(this.screen==='gameplay'&&this.progress.data.settings.pedKey==='Control'))||e.metaKey||e.altKey||e.repeat||(e.code!=='Escape'&&e.target.closest('input,select,textarea')))return;
     const modal=this.ui?.root.querySelector('.confirm-overlay');
     if(modal){if(e.code==='Escape')this.action('cancelConfirm');if(e.code==='Tab'){e.preventDefault();const buttons=[...modal.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();}return;}
-    if(e.code==='Escape'){e.preventDefault();if(this.screen==='gameplay')this.action('pause');else if(this.screen==='paused')this.action('resume');else if(this.screen==='photo')this.action('exitPhoto');else if(this.screen==='incident')this.action('report');else if(['progress','postView','brief','dispatch','settings','collection','story','challenges'].includes(this.screen))this.action('back');return;}
+    if(e.code==='Escape'){e.preventDefault();if(this.screen==='gameplay')this.action('pause');else if(this.screen==='paused')this.action('resume');else if(this.screen==='photo')this.action('exitPhoto');else if(this.screen==='incident')this.action('report');else if(['progress','postView','brief','dispatch','riverBrief','settings','collection','story','challenges'].includes(this.screen))this.action('back');return;}
     if(this.screen!=='gameplay'||this.pause.paused)return;
     if(e.code==='Enter'&&e.target.matches('[tabindex="0"][data-action]')){e.preventDefault();e.target.click();return;}
     if(e.code==='KeyV'){this.action('routes');return;}
     const d={KeyW:0,ArrowUp:0,KeyD:1,ArrowRight:1,KeyS:2,ArrowDown:2,KeyA:3,ArrowLeft:3}[e.code];
     if(d!==undefined){e.preventDefault();this.action((this.progress.data.settings.pedKey==='Control'?e.ctrlKey:e.shiftKey)?'pedestrian':'toggle',d);}
-    if(e.code==='KeyR'){const car=this.game.detourOption()?.car;if(car)this.action('detour',String(car.serial));}
+    if(e.code==='KeyR')this.contextAction();
     if(e.code==='Space'){e.preventDefault();this.action('stopAll');}
   }
   pollGamepad() {
@@ -289,7 +312,7 @@ class App {
       else{
         for(const [d,index] of [12,15,13,14].entries())if(pressed(index))this.action(buttons[4]?'pedestrian':'toggle',d);
         if(pressed(1))this.action('stopAll');
-        if(pressed(2)){const v=this.game.detourOption()?.car;if(v)this.action('detour',v.serial);}
+        if(pressed(2))this.contextAction();
         if(pressed(3))this.action('routes');
         const [x=0,y=0]=pad.axes??[],tilt=Math.hypot(x,y);
         if(tilt<.3){
@@ -371,6 +394,12 @@ class App {
       while(this.accumulator>=B.step&&this.game.running&&this.screen==='gameplay'){this.game.tick();this.accumulator-=B.step;}
       if(this.game.running && this.game.time>=this.nextAutosave){this.nextAutosave=this.game.time+5;this.saveSession();}
       this.audio.update(this.game);
+    } else if(this.riverPreview&&!document.hidden&&!this.view.reducedMotion){
+      const demo=this.riverPreview;
+      demo.time+=elapsed;
+      if(!demo.highway.resume){demo.highway.calling=true;demo.command({type:'lift'});}
+      updateConvoy(demo,elapsed);
+      this.view.dirty=true;
     } else if(['menu','brief'].includes(this.screen)&&!document.hidden&&!this.pause.reasons.has('focus')&&!this.pause.reasons.has('platform')) {
       const demo=this.demo,axis=Math.floor(demo.time/9)%2;
       const clearing=demo.vehicles.some(v=>v.active&&v.committed&&v.direction%2!==axis&&v.s<v.route.exitS+v.length*.5+.5);
@@ -380,7 +409,7 @@ class App {
       if(arrival!==this.demoSpawn){this.demoSpawn=arrival;demo.spawn(arrival%4,['taxi','car','van','bus','pizza','car','truck'][arrival%7],0);}
       const caption=document.querySelector('.city-caption span:last-child');if(caption){const minutes=Math.floor(this.demo.timeOfDay*1440);caption.textContent=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');}
     }
-    const visible=this.game&&['gameplay','paused','results','photo','incident'].includes(this.screen)?this.game:this.demo;
+    const visible=this.visibleGame();
     const v=this.view, movingCamera=Math.abs(v.zoom-v.currentZoom)>.0001||Math.abs(v.baseAngle+.42-v.cameraAngle)>.0001;
     const refreshHUD=v.dirty||movingCamera||now-this.lastHUD>90;
     if(visible&&!document.hidden&&(v.dirty||movingCamera||['gameplay','menu','brief','photo','incident','postView'].includes(this.screen))){

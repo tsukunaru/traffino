@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BALANCE as B, VEHICLES, COSMETICS, SCHOOL_PATH, SAILINGS } from './config.js';
 import { rotate, indicator } from './routes.js';
-import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity, drawPortCrane } from './art.js';
+import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity, drawPortCrane, animateCity, sidewalkWalker } from './art.js';
 
 import { figureParts, joints, residents, residentAt, classmates, belongings, outerwear, roadWorker, paintUniform } from './figures.js';
 
@@ -54,6 +54,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
 #endif`).replace('#include <begin_vertex>',`#include <begin_vertex>
 #ifdef USE_INSTANCING
   transformed.yz=bendYZ(transformed.yz+vec2(.265,0.),bend)-vec2(.265,0.);
+  if(fabric < -1.) transformed.y += (fabric+2.) * flex;
 #endif`).replace('#include <color_vertex>',
         '#include <color_vertex>\n#if defined(USE_INSTANCING_COLOR) && defined(USE_COLOR)\n vColor.xyz = fabric>0.0 ? instanceColor.xyz*fabric : color.xyz;\n#endif');
     };
@@ -92,10 +93,12 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.luggage=wardrobeBatches(belongings);this.garments=wardrobeBatches(outerwear);
     this.crowdBatches=[...this.crowd.flatMap(rig=>Object.values(rig)),...this.luggage,...this.garments];const glow=this.radialTexture();
     // ponytail: pooled light decals do not light nearby geometry; use clustered lights only if that becomes necessary.
+    this.contact=this.instances(B.pedestrianCapacity+48,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,color:0x47312a,opacity:.54,depthWrite:false}));
+    this.contact.castShadow=this.contact.receiveShadow=false;
     this.lightPools=this.instances(28+fleet*5,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.lightPools.castShadow=false;
     this.beams=this.instances(fleet*2,'plane',new THREE.MeshBasicMaterial({map:glow,color:0xffe4ad,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.beams.castShadow=false;
     this.fumes=this.instances(fleet*4,'plane',new THREE.MeshBasicMaterial({map:glow,transparent:true,opacity:.85,depthWrite:false}));this.fumes.castShadow=this.fumes.receiveShadow=false;
-    this.particles=this.instances(72,'sphere',new THREE.MeshBasicMaterial({toneMapped:false}));this.particles.castShadow=false;this.effects=Array.from({length:72},()=>({life:0}));this.effectIndex=0;
+    this.particles=this.instances(72+64,'sphere',new THREE.MeshBasicMaterial({toneMapped:false}));this.particles.castShadow=false;this.effects=Array.from({length:72},()=>({life:0}));this.effectIndex=0;
     this.motion=Array.from({length:fleet},()=>({serial:-1,speed:0,yaw:0,pitch:0,roll:0,wheel:0}));
     this.routeGroup=new THREE.Group();this.scene.add(this.routeGroup);this.routeLines=[];this.showRoutes=true;this.debugRoutes=false;this.shakeLeft=0;
     this.skyKeys=SKY.map(k=>({top:new THREE.Color(k[1]),bottom:new THREE.Color(k[2]),sun:new THREE.Color(k[3])}));this.phase={};this.lastSky=-1;this.qualityLevel='medium';
@@ -138,15 +141,22 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       if(!batches.has(key))batches.set(key,{geometry:o.geometry,material,items:[],painted});
       batches.get(key).items.push(o);
     });
-    this.city.clear();
+    this.city.clear();this.movingScenery=[];this.swayBatches=new Set();this.lastBreeze=null;
     for(const b of batches.values()){
       const m=new THREE.InstancedMesh(b.geometry,b.material,b.items.length);
-      b.items.forEach((o,i)=>{m.setMatrixAt(i,o.matrixWorld);if(b.painted)m.setColorAt(i,o.material.color);});
+      b.items.forEach((o,i)=>{
+        m.setMatrixAt(i,o.matrixWorld);if(b.painted)m.setColorAt(i,o.material.color);
+        const {wind,bob,ripple}=o.userData;
+        if(wind===undefined&&!bob&&ripple===undefined)return;
+        const [x,y,z]=o.matrixWorld.elements.slice(12);
+        this.movingScenery.push({batch:m,index:i,x,y,z,wind,bob,ripple});
+        this.swayBatches.add(m);
+      });
       m.castShadow=m.receiveShadow=true;this.city.add(m);
     }
     for(const label of labels)this.city.add(label);
     this.neonSigns=labels;this.neonHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:this.radialTexture(),color:0xffce83,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.neonHalo.position.set(-17.5,6.9,17.8);this.neonHalo.scale.set(6,5,1);this.environment.add(this.neonHalo);
-    this.character=new THREE.Group();this.character.position.set(OFFICER_POST.x,.27,OFFICER_POST.z);this.character.scale.setScalar(1.56);this.environment.add(this.character);
+    this.character=new THREE.Group();this.character.position.set(OFFICER_POST.x,this.map.id==='highway'?.24:.27,OFFICER_POST.z);this.character.scale.setScalar(1.56);this.environment.add(this.character);
     this.heroBody=new THREE.Group();this.character.add(this.heroBody);
     const limbs={};
     for(const [joint,geometry] of Object.entries(this.officerParts)){
@@ -156,7 +166,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.face=limbs.head;this.face.receiveShadow=false;this.boots=[limbs.leftLeg,limbs.rightLeg];this.arm=limbs.leftArm;this.batonArm=limbs.rightArm;
     this.heroState='idle';this.heroUntil=0;this.heroFacing=-2.48;this.heroAngle=-2.48;
     this.eventBarrier=new THREE.Group();this.environment.add(this.eventBarrier);this.box(this.eventBarrier,0,.72,0,3.4,.65,.2,P.cream);for(let i=0;i<5;i++){const stripe=this.box(this.eventBarrier,-1.25+i*.62,.72,.12,.27,.65,.04,0xdb8e5f);stripe.rotation.z=-.4;}for(const x of [-1.25,1.25])this.box(this.eventBarrier,x,.34,0,.18,.65,.6,P.ink);this.eventBarrier.visible=false;
-    this.birds=new THREE.Group();this.environment.add(this.birds);for(let i=0;i<3;i++){const b=new THREE.Group();this.birds.add(b);for(const side of [-1,1])this.box(b,side*.22,0,0,.5,.055,.20,0xf9edcf);}
+
   }
   setMap(map,career) {
     let rebuild=this.map.id!==map.id;
@@ -217,7 +227,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     if(Math.hypot(hit.x,hit.z)<this.map.entry*.84||near(this.project(0,0,.22)))return {type:'stopAll'};
   }
   roadPoint(direction) {const p=rotate(-this.map.width/2-2.1,-this.map.entry-8.5,direction);return this.project(p.x,p.z,.4);}
-  crossingPoint(direction) {const p=rotate(-4.7,-this.map.entry-.8,direction);return this.project(p.x,p.z,1.7);}
+  crossingPoint(direction) {const p=rotate(-this.map.width/2-1.6,-this.map.entry-.8,direction);return this.project(p.x,p.z,1.7);}
   sweep(start,dx,dy,directions){
     const center=this.project(0,0),length=Math.hypot(dx,dy);
     let best=.52,command;
@@ -291,8 +301,14 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     const style=outfit?.style??residents.length,rig=this.crowd[style],look=residents[style]??roadWorker;
     const size=pupil?.size??look.size;
     const phase=time*(pupil||style===3?7.7:style===11?4.5:5.8)*(outfit?.stride??1)+id*2.3;
-    const swing=walking?Math.sin(phase)*(style===11?.31:.49):0;
-    this.carRoot.position.set(x,.27+(walking?-(1-Math.cos(swing))*.57*size:Math.sin(time*2+id)*.009),z);
+    const swing=walking?Math.sin(phase)*(style===11?.31:.49)*Number(walking):0;
+    const blink=this.qualityLevel==='low'?0:Math.max(0,1-Math.abs((time+Math.abs(id)*.635)%(3.34+style*.105)-1.77)/.11)*.96;
+    const onLanding=this.map.id==='harbor'&&x>21.3&&id<0;
+    const edge=Math.min(Math.abs(x),Math.abs(z))-this.map.width/2;
+    const ground=pupil&&z< -14?.34+Math.min(.12,(-14-z)*.06):onLanding?.27:this.map.id==='highway'?.21:
+      .204+.116*THREE.MathUtils.smoothstep(edge,.03,.69);
+    this.instance(this.contact,x,ground+(pupil&&edge>.7?.032:.009),z,1.21*size,.872*size,1,undefined,-Math.PI/2);
+    this.carRoot.position.set(x,ground-.044*size+(walking?-(1-Math.cos(swing))*.57*size:Math.sin(time*2+id)*.009),z);
     this.carRoot.rotation.set(0,angle,walking?Math.sin(phase)*.03:0);this.carRoot.scale.set(size*(outfit?.build??1),size,size);
     this.carRoot.updateMatrix();
     for(const joint in rig){
@@ -303,11 +319,11 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       if(waving&&joint==='leftArm')rx=-1.05-.51*Math.sin(time*3.2);
       const head=joint==='head', scan=walking?Math.sin(phase*.5)*.09:Math.sin(time*1.4+id)*.48;
       const lean=joint==='body'?(working?.16:style===11?.12:walking?.05:0):0;
-      const bend=leg&&walking?.60*Math.max(0,left?-Math.cos(phase):Math.cos(phase)):joint==='leftArm'?(working?-.58:-.25-(walking?.22*Math.max(0,-swing):0)):0;
+      const bend=leg&&walking?.60*Number(walking)*Math.max(0,left?-Math.cos(phase):Math.cos(phase)):joint==='leftArm'?(working?-.58:-.25-(walking?.22*Math.max(0,-swing):0)):0;
       const mesh=pupil&&joint==='body'?this.crowd[3].body:rig[joint];
-      mesh.geometry.attributes.flex.setX(mesh.count,bend);
+      mesh.geometry.attributes.flex.setX(mesh.count,head?blink:bend);
       const faceWidth=head&&outfit?.kit%2===1?.94:1, headHeight=head&&outfit?.kit%3===2?1.06:1;
-      this.instance(mesh,px,py,pz,faceWidth,headHeight,1,outfit?.coat??look.coat,head?(working?.20:-.038):rx+lean,head?scan:0,
+      this.instance(mesh,px,py,pz,faceWidth,headHeight,1,outfit?.coat??look.coat,head?(working?.20:-.038+.067*Math.sin(time*1.94+id)):rx+lean,head?scan:0,
         head?Math.sin(phase*.5)*.032:joint==='body'?Math.sin(phase*.5)*.027:joint.endsWith('Arm')?(left?-1:1)*(.075+.035*Math.cos(phase)):0,this.carRoot.matrix);
       if(signaler&&joint==='rightArm'){
         const paddle=this.paddleRoot??=new THREE.Object3D();
@@ -315,7 +331,8 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
         paddle.rotation.set(0,angle,waving?.17*Math.sin(time*3.2):-.06,'YXZ');
         paddle.updateMatrix();drawSignalPaddle(this,paddle.matrix,waving);
       }
-      if(outfit&&!pupil&&joint==='body')this.instance(this.garments[(outfit.kit+style)%6],px,py,pz,1,1,1,undefined,lean,0,Math.sin(phase*.5)*.027,this.carRoot.matrix);
+      // Leave aprons, backpacks, the camera and medical kit exposed.
+      if(outfit&&!pupil&&joint==='body'&&![2,3,4,7,8,10].includes(style))this.instance(this.garments[(outfit.kit+style)%6],px,py,pz,1,1,1,undefined,lean,0,Math.sin(phase*.5)*.027,this.carRoot.matrix);
       if(outfit&&joint==='rightArm')this.instance(this.luggage[outfit.kit],px,py,pz,1,1,1,undefined,rx,0,.075+.035*Math.cos(phase),this.carRoot.matrix);
     }
   }
@@ -327,7 +344,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     const arc=(game.timeOfDay-.25)*Math.PI*2;this.sun.position.set(-28*Math.cos(arc),28+16*Math.max(0,Math.sin(arc)),20+8*Math.sin(arc));this.sun.shadow.radius=night?4:3;
     this.windowMaterial.emissiveIntensity=night*1.5;this.lampMaterial.emissiveIntensity=night*2.1;this.lightPools.material.opacity=night*(this.qualityLevel==='low'?.23:.40);this.beams.material.opacity=night*.24;
     this.quietWindowMaterial.emissiveIntensity=night*.16;this.shopWindowMaterial.emissiveIntensity=night*.75;const neon=night*(.94+.06*Math.sin(game.time*3));this.neonHalo.material.opacity=neon*.29;this.neonHalo.visible=this.qualityLevel!=='low'&&this.map.id!=='highway';for(const sign of this.neonSigns)sign.material.color.setScalar(.83+neon*.42);
-    for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.beams,this.lightPools,this.fumes,this.particles])mesh.count=0;
+    for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.contact,this.beams,this.lightPools,this.fumes,this.particles])mesh.count=0;
     for(const pos of this.lampPositions)this.instance(this.lightPools,pos.x,.232,pos.z,5.7,6.8,1,0xffd386,-Math.PI/2);
     if(night>.05&&!game.highway)for(const direction of game.directions){
       const crossing=rotate(0,-this.map.entry-.8,direction);
@@ -425,23 +442,27 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     const site=game.event?.kind==='works'&&game.event.phase!=='scheduled'?game.event:null;
     this.incidentPoint=(game.reason==='jam'?game.lanes[game.jamDirection]?.find(v=>v.active&&!v.committed):null)??(!game.running&&['collision','pedestrian'].includes(game.reason)?this.impact:null)??hazard??(site?rotate(site.phase==='active'?this.map.lane:this.map.width/2+1.35,-this.map.entry-6,site.direction,this.sitePoint??={}):game.highway?.vehicles.find(v=>v.active));
     this.incidentAngle=-((hazard?.direction??site?.direction??game.highway?.blocked??0)*Math.PI/2)+.15;
+    const queueTail=this.queueTail??=new Float32Array(4);queueTail.fill(0);
     for(const p of game.people)if(p.active){
-      const id=p.appearance??p.id,angle=p.schoolStep?Math.atan2(p.dx,p.dz):(1-p.direction)*Math.PI/2;
-      this.person(p.x,p.z,id,game.time,p.t>0,angle,false,game.isPupil(id)?classmates[id]:null);
+      const id=p.appearance??p.id;
+      const turn=THREE.MathUtils.smoothstep(p.t,-.041,.041);
+      const angle=p.schoolStep?Math.atan2(p.dx,p.dz):(turn-p.direction)*Math.PI/2;
+      if(p.t<.12)queueTail[p.direction]=Math.max(queueTail[p.direction],1-p.t/.12);
+      this.person(p.x,p.z,id,game.time,true,angle,false,game.isPupil(id)?classmates[id]:null);
     }
-    for(let d=0;d<4;d++)for(let i=0;i<Math.min(game.waitingPeople[d],this.qualityLevel==='low'?3:8);i++){
-      const p=game.queuePoint(d,i),id=game.pedestrianHead[d]+i+d*8;
-      this.person(p.x,p.z,id,game.time,false,(1-d)*Math.PI/2,false,game.isPupil(id)?classmates[id]:null);
+    for(let d=0;d<4;d++)for(let i=0;i<game.waitingPeople[d]&&i+queueTail[d]<(this.qualityLevel==='low'?3:8);i++){
+      const p=game.queuePoint(d,i+queueTail[d]),id=game.pedestrianHead[d]+i+d*8;
+      this.person(p.x,p.z,id,game.time,false,((i===0?1:0)-d)*Math.PI/2,false,game.isPupil(id)?classmates[id]:null);
     }
     if(!game.highway && (this.qualityLevel!=='low'||this.photoSubject==='street'))for(let i=0;i<8;i++){
-      const d=i%4, phase=game.time*.13+i, lane=this.map.width/2+(i<4?.85:2.1);
-      const p=rotate(-lane,-13+Math.sin(phase)*4,d);
+      const p=sidewalkWalker(this.map,i,game.time,this.walker??={});
       if(i===0)this.streetTarget.set(p.x,0,p.z);
-      this.person(p.x,p.z,24+i,game.time,true,-d*Math.PI/2+(Math.cos(phase)<0?Math.PI:0));
+      this.person(p.x,p.z,24+i,game.time,p.stride,p.heading);
     }
     for(const p of this.effects)if(p.life>0){p.life=Math.max(0,p.life-step);p.x+=p.vx*step;p.z+=p.vz*step;p.y+=p.vy*step;p.vy-=3.8*step;const size=p.size*Math.min(1,p.life*5);this.instance(this.particles,p.x,Math.max(.25,p.y),p.z,size,size,size,p.color);}
+    animateCity(this,game,night);
     if(this.controlling)this.guideTraffic(game);
-    for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.beams,this.lightPools,this.fumes,this.particles]){if(!mesh.count)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.flex)mesh.geometry.attributes.flex.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
+    for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.contact,this.beams,this.lightPools,this.fumes,this.particles]){if(!mesh.count)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.flex)mesh.geometry.attributes.flex.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
     if(this.debugMarkers)this.debugMarkers.visible=this.debugRoutes;for(const line of this.routeLines)line.visible=this.debugRoutes;if(this.showRoutes&&!this.debugRoutes&&!reviewing)for(const lane of game.lanes){const lead=lane.find(v=>v.active&&!v.committed);if(lead)this.routeLines[lead.route.id].visible=true;}
     if(this.aim?.type==='detour'){
       const option=game.detourOption();
@@ -475,7 +496,6 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.face.rotation.x=-.06+weight*.085;
     this.boots[0].rotation.z=-.072-weight*.05;this.boots[1].rotation.z=.092;
     this.eventBarrier.visible=game.event?.kind==='turn'&&game.event.phase!=='scheduled';if(this.eventBarrier.visible){const p=rotate(-this.map.width/2-1,-this.map.entry-2,game.event.direction);this.eventBarrier.position.set(p.x,.08,p.z);this.eventBarrier.rotation.y=-game.event.direction*Math.PI/2;}
-    this.birds.visible=night<.2&&this.qualityLevel!=='low';this.birds.children.forEach((bird,i)=>{bird.position.set(-18+Math.sin(game.time*.13+i*.6)*5,9+i*.5,-18+Math.cos(game.time*.13+i*.6)*5);bird.rotation.y=-game.time*.13-i*.6;bird.children.forEach((wing,k)=>wing.rotation.z=(k?1:-1)*(.2+Math.sin(game.time*7+i)*.4));});
     this.shakeLeft=Math.max(0,this.shakeLeft-step);const shake=this.shakeLeft>0&&settings.shake?Math.sin(this.shakeLeft*80)*this.shakeLeft*.18:0;this.cameraAngle+=(this.baseAngle+.42-this.cameraAngle)*Math.min(1,dt*9);const z=this.currentZoom;this.currentZoom+=(this.zoom-this.currentZoom)*Math.min(1,dt*10);if(Math.abs(z-this.currentZoom)>.0001)this.setProjection();
     this.cameraImpulse=Math.max(0,(this.cameraImpulse??0)-dt*.025);this.face.morphTargetInfluences[0]=Math.max(0,1-Math.abs(this.heroClock%4.17-3.94)/.105);
     if(this.photoSubject==='street'&&game.mode==='schoolRun'){

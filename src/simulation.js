@@ -393,7 +393,7 @@ export class Simulation {
   }
 
   queuePoint(direction,index,out) {
-    return rotate(-4.7-(index%2)*.52,-this.map.entry-.8-Math.floor(index/2)*.55,direction,out);
+    return rotate(-this.map.width/2-1.6,-this.map.entry-.8-index*1.11,direction,out);
   }
   isPupil(appearance) {return this.mode==='schoolRun' && appearance<3;}
   get schoolCrossingBusy() {
@@ -410,7 +410,7 @@ export class Simulation {
     for(let i=0;i<count;i++) {
       const p=this.people.find(p=>!p.active);if(!p)break;
       this.queuePoint(direction,i,p);
-      Object.assign(p,{active:true,direction,appearance:direction*8+this.pedestrianHead[direction]+i,schoolStep:0,fromX:p.x,fromZ:p.z,t:-i*.12,speed:.16+this.rng()*.02});started++;
+      Object.assign(p,{active:true,direction,appearance:direction*8+this.pedestrianHead[direction]+i,schoolStep:0,fromX:p.x,fromZ:p.z,t:-i*.12,speed:.169+this.rng()*.002});started++;
     }
     this.waitingPeople[direction]-=started;this.pedestrianHead[direction]+=started;
     if(started)this.emit('pedestriansStarted',{direction,count:started});
@@ -433,9 +433,10 @@ export class Simulation {
         continue;
       }
       p.t+=dt*p.speed;
-      const t=clamp(p.t,0,1),join=Math.min(1,t*4);
-      rotate(-4.7+9.4*t,-this.map.entry-.8,p.direction,p);
-      p.x=(p.fromX??p.x)*(1-join)+p.x*join;p.z=(p.fromZ??p.z)*(1-join)+p.z*join;
+      // Feed the crossing in single file. The tail walks up the pavement as the head steps out.
+      if(p.t<0){this.queuePoint(p.direction,-p.t/.12,p);continue;}
+      const start=this.map.width/2+1.6;
+      rotate(-start+(start+4.7)*Math.min(p.t,1),-this.map.entry-.8,p.direction,p);
       if(p.t>=1){
         if(this.isPupil(p.appearance)){p.schoolStep=1;p.dx=1;p.dz=0;}else p.active=false;
         this.stats.pedestrians++;this.stats.score+=Math.round(B.score.pedestrian*this.flow);this.emit('pedestrianPassed',p);

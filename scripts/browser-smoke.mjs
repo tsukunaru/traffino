@@ -685,6 +685,17 @@ try {
       const tile=await evaluate(`(()=>{const a=__traffino,v=a.view;v.render(a.game,0,a.viewSettings());const c=document.createElement('canvas');c.width=420;c.height=252;const ctx=c.getContext('2d');ctx.fillStyle='#e8dcc7';ctx.fillRect(0,0,420,252);ctx.drawImage(v.canvas,0,0,420,252);return c.toDataURL('image/webp',.9);})()`);
       await writeFile('artifacts/district-'+map.id+'.webp',Buffer.from(tile.split(',')[1],'base64'));
     }
+    check('wind and bobbing move on the simulation clock and respect reduced motion',await evaluate(`(()=>{
+      const a=__traffino,v=a.view,g=a.game,was=v.reducedMotion,start=g.time;
+      const sample=(t,still)=>{
+        g.time=t;v.reducedMotion=still;v.render(g,.016,a.viewSettings());
+        return v.movingScenery.map(({batch,index,bob})=>batch.instanceMatrix.array[index*16+(bob?13:12)]);
+      };
+      const first=sample(1,false),second=sample(2,false),rest=sample(3,true),later=sample(4,true);
+      sample(start,was);
+      return ['wind','bob','ripple'].every(key=>v.movingScenery.some((o,i)=>o[key]!==undefined&&first[i]!==second[i]))
+        &&rest.every((x,i)=>Number.isFinite(x)&&x===later[i]);
+    })()`));
     const equipped=await evaluate(`(()=>{const a=__traffino,v=a.view;v.setMap(${JSON.stringify(INTERSECTIONS[0])},{learned:['radio','dividend'],certified:['board','ledger']});v.render(a.game,.016,a.viewSettings());return v.renderer.info.render.calls;})()`);
     check('fully equipped station stays within draw budget',equipped<140);
     for(const mode of ['dockRun','highway']){
@@ -693,7 +704,7 @@ try {
         g.clearTraffic();g.timeOfDay=.94;v.setMap(g.map);v.bind(g);
         for(let i=0;i<g.vehicles.length;i++)g.spawn(g.directions[i%g.directions.length],'firetruck',0).s=15;
         v.render(g,0,a.viewSettings());
-        const meshes=[v.chassis,v.cars,v.cabs,v.wheels,v.hubs,v.lights,v.lightPools,v.beams,v.fumes,...v.crowdBatches];
+        const meshes=[v.chassis,v.cars,v.cabs,v.wheels,v.hubs,v.lights,v.lightPools,v.beams,v.fumes,v.contact,v.particles,...v.crowdBatches];
         const valid=v.wheels.count>g.vehicles.length*4 && meshes.every(m=>m.count<=m.instanceMatrix.count);
         v.setMap(a.game.map);v.bind(a.game);return valid;
       })()`);

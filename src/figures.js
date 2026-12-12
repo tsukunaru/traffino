@@ -76,6 +76,9 @@ export function figureParts(style,low=false) {
   shape(tailor,0,0,0,1,1,.74,coat);
   ball(0,1.35,0,.22,.24,.20,style===3?0x527777:skin);
   // Face rings define a broad brow, high cheeks and a forward chin in profile.
+  const capped=hero||worker||[0,2,3,6,7,8,9,11].includes(style);
+  // Fit both the skull and the hair shell inside the crown, preserving the brow.
+  const crownY=y=>capped&&y>.16?.16+(y-.16)*.51:y;
   const outline=[[.008,-.32,.06],[.14,-.28,.055],[.211,-.205,.033],[.269,-.12,.019],[.303,-.035,.008],[.307,.077,0],[.295,.19,-.01],[.246,.268,-.018],[.13,.321,-.012],[.004,.335,0]];
   const contour=new THREE.CatmullRomCurve3(outline.map(p=>new THREE.Vector3(...p)),false,'centripetal');
   const rings=contour.getPoints(low?18:42).map(p=>p.toArray());
@@ -88,6 +91,7 @@ export function figureParts(style,low=false) {
     const nose=(hero?.086:style===3?.052:.069)*bulge(x,y+.058,.063,.056)+.043*bulge(x,y-.001,.050,.135);
     const relief=nose+.035*bulge(cheek-.163,y+.075,.081,.079)-.018*bulge(cheek-.108,y-.021,.083,.060)
       +.026*bulge(cheek-.115,y-.078,.103,.033)+.023*bulge(x,y+.18,.096,.053);
+    verts.setY(i,crownY(y));
     verts.setZ(i,z*.93+rings[i%rings.length][2]+front*relief);
     const jawBlend=THREE.MathUtils.smoothstep(-y,.025,.18);
     verts.setX(i,x*(1+jawBlend*(hero||style===8?.06:style===6?-.09:0)));
@@ -96,7 +100,7 @@ export function figureParts(style,low=false) {
   shape(headMesh,0,1.67,0,style===3?.95:1,style===1?.92:1,1,skin);
   const smileLift=hero?.006:style===3||style===10?.025:style===11?.008:.014;
   const iris=hero?0x577061:style===3?0x436f79:0x78533f;
-  const capped=hero||worker||style===0||style===2||style===3;
+
   // A continuous hairline follows the temples, the part and the nape.
   const segments=low?16:32,rows=low?8:16;
   const hairShell=new THREE.LatheGeometry(Array.from({length:rows+1},(_,j)=>new THREE.Vector2(.30,j/rows)),segments);
@@ -110,17 +114,17 @@ export function figureParts(style,low=false) {
     const f=Math.max(0,Math.min(1,(y-a[1])/(b[1]-a[1]||1)));
     const volume=(capped?.022:.040)*(1-t)+.009*Math.sin(angle*7+t*3)*(1-t);
     const r=(a[0]+(b[0]-a[0])*f+volume)*(t===1?0:1);
-    scalp.setXYZ(i,Math.sin(angle)*r, y+(capped?.018:.046)*t,front*r*.95+a[2]+(b[2]-a[2])*f);
+    scalp.setXYZ(i,Math.sin(angle)*r, crownY(y+(capped?.018:.046)*t),front*r*.95+a[2]+(b[2]-a[2])*f);
   }
   hairShell.computeVertexNormals();shape(hairShell,0,1.67,0,style===3?.95:1,style===1?.92:1,1,hair);
-  if(!capped&&style!==8&&style!==11)for(let i=0;i<3;i++){
+  if(!capped)for(let i=0;i<3;i++){
     ball(-.13+i*.076,1.851+i*.013,.179-i*.013,.184,.104,.117,hair,.33);
   }
   if(!low){
     const locks=hero?5:style===4?9:6;
     for(let i=0;i<locks;i++){
       const a=(i/(locks-1)-.5)*3.55;
-      ball(Math.sin(a)*.235,1.79+.048*Math.cos(a),-.071-Math.cos(a)*.15,
+      ball(Math.sin(a)*.235,(capped?1.735:1.79)+.048*Math.cos(a),-.071-Math.cos(a)*.15,
         .146,.20+(i%2)*.041,.143,hair,Math.sin(a)*.25);
     }
   }
@@ -131,10 +135,15 @@ export function figureParts(style,low=false) {
     const eyeStart=headCount;
     const eyeY=1.691+(hero?side*.004:0), eyeZ=.265;
     ball(side*.110,eyeY,eyeZ,.103,.061,.037,0xf5ddba);
-    ball(side*.108,eyeY+.001,eyeZ+.017,.056,.054,.019,iris);
+    ball(side*.108,eyeY+.001,eyeZ+.017,.061,.058,.019,iris);
     ball(side*.108,eyeY+.002,eyeZ+.026,.032,.039,.010,ink);
-    ball(side*.108-.008,eyeY+.011,eyeZ+.032,.016,.015,.007,cream);
-    if(hero)eyeRanges.push([eyeStart,headCount]);
+    ball(side*.108-.009,eyeY+.012,eyeZ+.032,.019,.018,.008,cream);
+    eyeRanges.push([eyeStart,headCount]);
+    if(!low&&!hero&&!worker){
+      ball(side*.107,1.721,.275,.11,.015,.019,hair,side*.046);
+      if(style===3||style===10||style===4)for(let k=0;k<3;k++)
+        ball(side*(.132+k*.023),1.621+k%2*.017,.257-k*.01,.013,.012,.012,0xaa6846);
+    }
     ball(side*.112,1.721,.262,.113,.027,.035,skin,side*.055);
     ball(side*.114,1.747+(hero?side*.009:0),.254,hero?.153:.132,hero?.045:.031,.045,hair,side*(hero?.17:.085));
 
@@ -200,12 +209,25 @@ export function figureParts(style,low=false) {
   } else if(style===0 || style===3){
     ball(0,1.952,-.015,.68,.249,.57,style===0?0xddae46:0xba614d);
     ball(0,1.904,.185,.57,.054,.44,style===0?0x96673a:0x84504a);
+    if(!low){
+      ball(0,2.079,-.027,.073,.047,.068,cream);
+      box(0,1.974,.264,.098,.067,.028,cream);
+      for(const s of [-1,1])ball(s*.332,1.956,-.012,.013,.036,.034,leather);
+    }
     box(.03,1.025,.2,.058,.54,.036,leather,-.49);
     box(style===0?.23:0,.89,style===0?.07:-.225,style===0?.22:.43,.36,.18,style===0?leather:0xca9554);
     box(0,1.21,.20,.19,.065,.04,cream);
     if(style===3){
       ball(0,.995,-.244,.471,.439,.22,0xaf6849);
       box(0,1.094,-.356,.396,.163,.055,0xdc9f5b);
+      if(!low){
+        box(0,.925,-.36,.293,.154,.064,0xd78b42);
+        box(0,.976,-.396,.291,.022,.012,cream);
+        for(const s of [-1,1]){
+          box(.109*s,1.038,-.391,.044,.138,.027,leather);
+          box(.109*s,1.019,-.409,.053,.041,.013,brass);
+        }
+      }
       for(const side of [-1,1])box(side*.157,1.09,.155,.065,.395,.049,0xb0764e,side*.19);
     }else{box(.22,.914,.169,.228,.129,.035,0xa87549);box(.22,.887,.195,.042,.056,.018,brass);}
   } else if(style===1){
@@ -223,20 +245,24 @@ export function figureParts(style,low=false) {
     for(const side of [-1,1])box(side*.08,1.126,.205,.025,.31,.03,leather,-side*.38);
     box(0,.958,.24,.23,.15,.115,ink);ball(0,.96,.32,.111,.108,.062,0x8ca9a8);
   } else if(style===6){
-    ball(.025,1.915,-.03,.68,.22,.59,0x4e4c5c,.15); // beret and a wood instrument case
+    cyl(0,1.853,0,.634,.067,.566,0x393e51);
+    ball(.025,1.922,-.01,.742,.229,.652,0x4e4c5c,.115); // beret and a wood instrument case
     ball(-.14,1.297,-.254,.34,.57,.186,0x814f35);
     ball(-.14,.94,-.257,.45,.48,.19,0x814f35);
     box(-.14,1.43,-.259,.085,.35,.10,leather);
   } else if(style===7){
-    ball(0,1.915,-.04,.64,.204,.55,0xe7e2c3);
-    box(0,1.937,.214,.155,.075,.035,0x488881);
-    for(const side of [-1,1])ball(side*.129,1.13,.167,.042,.17,.046,0x344951,-side*.21);
-    cyl(.146,1.02,.201,.083,.031,.083,cream,0,Math.PI/2);
+    cyl(0,1.895,-.014,.649,.113,.586,0xefe8ce);
+    ball(0,1.944,-.014,.676,.141,.605,0xf6efd9);
+    box(0,1.923,.284,.154,.086,.029,0x39847c);
+    const tube=new THREE.CatmullRomCurve3([[-.125,1.266,.072],[-.133,1.17,.208],[-.113,1.00,.227],[0,.937,.235],[.111,1.00,.226],[.134,1.17,.206],[.127,1.266,.072]].map(p=>new THREE.Vector3(...p)));
+    shape(new THREE.TubeGeometry(tube,16,.014,5,false),0,0,0,1,1,1,0x30474d);
+    cyl(.111,1,.238,.082,.031,.082,cream,0,Math.PI/2);
   } else if(style===8){
-    ball(0,1.92,-.03,.64,.25,.55,0x495967);
+    ball(0,1.919,-.01,.675,.25,.617,0x495967);
+    box(0,1.968,.286,.106,.059,.023,brass);
     ball(0,1.892,.177,.61,.065,.37,0x394551);
-    box(0,.91,.18,.37,.49,.059,0x435966);
-    for(const side of [-1,1]){box(side*.149,1.16,.164,.06,.25,.046,0x435966,side*-.13);ball(side*.14,1.09,.205,.033,.033,.018,brass);}
+    box(0,.91,.209,.37,.49,.059,0x435966);
+    for(const side of [-1,1]){box(side*.149,1.16,.195,.06,.25,.046,0x435966,side*-.13);ball(side*.14,1.09,.241,.033,.033,.018,brass);}
   } else if(style===9){
     ball(0,1.906,-.018,.666,.312,.584,0x6989a5);
     for(const side of [-1,0,1])ball(side*.14,2.041,-.02,.037,.034,.235,ink);
@@ -244,10 +270,11 @@ export function figureParts(style,low=false) {
   } else if(style===10){
     for(const side of [-1,1])ball(side*.257,1.71,-.135,.165,.45,.196,hair,side*-.23);
     ball(.25,1.865,.035,.108,.111,.077,0xe5bc5d);
-    box(0,.90,.181,.39,.54,.042,0x796b54);
-    for(let i=0;i<3;i++){box(.087+i*.049,.957+i*.023,.21,.018,.18,.016,0x55734b);ball(.085+i*.055,1.048+i*.023,.21,.077,.082,.067,[cream,0xdc8858,0xe2b955][i]);}
+    box(0,.90,.237,.39,.54,.046,0x796b54);
+    box(0,.835,.269,.315,.143,.044,0x554937);
+    for(let i=0;i<3;i++){box(.087+i*.049,.957+i*.023,.266,.018,.18,.016,0x55734b);ball(.085+i*.055,1.048+i*.023,.266,.077,.082,.067,[cream,0xdc8858,0xe2b955][i]);}
   } else if(style===11){
-    ball(0,1.901,-.055,.68,.204,.572,0x897560,-.08);ball(0,1.863,.167,.55,.054,.34,0x756554);
+    ball(0,1.913,-.026,.701,.233,.637,0x897560,-.08);ball(0,1.863,.167,.55,.054,.34,0x756554);
     for(const side of [-1,1]){const rim=new THREE.TorusGeometry(.051,.010,5,12);shape(rim,side*.112,1.68,.287,1.22,1,.58,ink);}
     box(0,1.68,.292,.09,.014,.016,brass);
     for(const side of [-1,1])box(side*.11,1.16,.18,.088,.27,.039,cream,-side*.27);
@@ -268,7 +295,15 @@ export function figureParts(style,low=false) {
       pos.setXYZ(i,pos.getX(i)*(1+(jaw-1)*lower),y*height,pos.getZ(i)+(style===11?.023:0)*lower);
     }
   }
-  if(hero){
+  if(!hero){
+    // Negative fabric encodes the signed distance to the eyelid. Only heads use flex for blinking.
+    const pos=parts.head.attributes.position,mask=parts.head.attributes.fabric;
+    for(const [a,b] of eyeRanges){
+      let y=0;
+      for(let i=a;i<b;i++)y+=pos.getY(i);
+      for(let i=a;i<b;i++)mask.setX(i,y/(b-a)-pos.getY(i)-2);
+    }
+  }else{
     const pos=parts.head.attributes.position, blink=new Float32Array(pos.count*3);
     for(const [start,end] of eyeRanges)for(let i=start;i<end;i++)blink[i*3+1]=(1.686-joints.head[1]-pos.getY(i))*.91;
     parts.head.morphTargetsRelative=true;parts.head.morphAttributes.position=[new THREE.BufferAttribute(blink,3)];
@@ -279,6 +314,10 @@ export function figureParts(style,low=false) {
     box(0,-.506,.005,.177,.06,.194,hero?ink:pants);
     ball(0,-.554,.063,.21,.167,.335,hero?0x393b39:leather);
     box(0,-.611,.055,.211,.046,.312,ink);
+    if(!low&&!hero&&!worker){
+      box(0,-.586,.07,.210,.019,.30,style===3||style===9?cream:0x9b6949);
+      cyl(0,-.472,.004,.191,.043,.202,style===3?0xead8a8:0x40525c);
+    }
     if(!low){for(const step of [0,1])box(0,-.49-step*.016,.113+step*.043,.117,.015,.022,hero?0x605951:cream);}
     finish(side<0?'leftLeg':'rightLeg');
     const sleeve=new THREE.LatheGeometry([[.075,-.418],[.087,-.384],[.083,-.318],[.090,-.265],[.098,-.238],[.093,-.21],[.105,-.132],[.122,-.047],[.113,.013],[.073,.058],[.016,.068]].map(([r,y])=>new THREE.Vector2(r,y)),low?8:16);
@@ -293,6 +332,13 @@ export function figureParts(style,low=false) {
     if(hero)cyl(side*.045,-.43,.042,.20,.035,.19,0xffe8bd);
     ball(side*.047,-.489,.055,.138,.188,.15,hero?0xfff0d3:skin);
     ball(side*-.018,-.47,.107,.080,.111,.084,hero?cream:skin);
+    if(!low&&!worker&&!hero){
+      for(let k=0;k<3;k++)ball(side*.048,-.529-k%2*.011,.013+k*.044,.102,.107,.056,skin);
+      if(side<0&&(style===0||style===4||style===8)){
+        cyl(-.042,-.438,.042,.16,.032,.151,leather);
+        ball(-.119,-.436,.05,.024,.079,.07,brass);
+      }
+    }
     if(worker){
       cyl(side*.042,-.30,.022,.181,.056,.18,0xe3d59c);
       ball(side*.047,-.493,.055,.154,.19,.17,0xb88851);

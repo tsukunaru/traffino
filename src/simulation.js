@@ -27,7 +27,7 @@ export class Simulation {
     this.directions=map.directions??[0,1,2,3];this.routesByDirection=this.directions.map(d=>this.routes.filter(r=>r.direction===d));
     this.vehicles=Array.from({length:B.capacity}, (_,id)=>({ id, active:false, x:0,z:0,dx:0,dz:1 }));
     this.people=Array.from({length:B.pedestrianCapacity}, (_,id)=>({id,active:false,x:0,z:0,dx:1,dz:0,length:.45,width:.45}));
-    this.signals=[false,false,false,false];
+    this.signals=[false,false,false,false];this.handoff=null;
     this.wrecks=[];this.lookAhead={};
     this.dangerStates=[false,false,false,false];this.dangerClock=0;
     this.queues=Array.from({length:4},()=>({count:0,length:0,average:0,longest:0,jam:0}));
@@ -63,9 +63,15 @@ export class Simulation {
     if (this.tutorial===0) this.spawn(0,'car',0);
   }
 
+  get pendingGreen(){return this.highway?.requested??this.handoff;}
+  handoffBusy(direction){
+    return this.vehicles.some(v=>v.active&&v.direction!==direction&&v.committed&&v.s-v.length/2<=v.route.exitS+1.6)
+      ||this.people.some(p=>p.active&&!p.schoolStep);
+  }
   command({type,direction}) {
     if (!this.running) return;
     if (type === 'stopAll') {
+      this.handoff=null;
       if(this.highway)this.highway.requested=null;
       for (const car of this.vehicles) if (car.active && car.runnerAt !== null && !car.committed) {
         car.runnerAt = null;
@@ -86,14 +92,30 @@ export class Simulation {
       return;
     }
     if (!Number.isInteger(direction) || !this.directions.includes(direction)) return;
-    if(type==='toggle') {
+    if(type==='toggle'||type==='direct'||type==='close') {
+      if(this.tutorial===2 && direction!==1) return;
+      if(this.tutorial<2 && direction!==0) return;
+      if(this.tutorial===1 && this.stats.passed===0 && this.signals[0]) return;
+      // A sweep is a deliberate state, even if a convoy is already queued.
+      const selected=this.signals[direction]||this.pendingGreen===direction;
+      if(this.handoff!==null){
+        if(type==='close'&&this.handoff!==direction)return;
+        if(type==='direct'&&this.handoff===direction)return;
+        this.handoff=null;
+        if(selected)return;
+      }
+      if(type==='direct'){
+        if(!this.highway||this.highway.phase==='open'){
+          for(const d of this.directions)if(d!==direction)this.signal(d,false);
+        }
+        if(selected)return;
+        if(!this.highway&&this.handoffBusy(direction)){this.handoff=direction;return;}
+      }
+      if(type==='close'&&!selected)return;
       if(this.highway && this.highway.phase!=='open'){
         if(this.highway.phase==='closed')selectConvoy(this,direction);
         return;
       }
-      if(this.tutorial===2 && direction!==1) return;
-      if(this.tutorial<2 && direction!==0) return;
-      if(this.tutorial===1 && this.stats.passed===0 && this.signals[0]) return;
       this.signal(direction,!this.signals[direction]);
       if(this.tutorial===0) this.tutorial=1;
       else if(this.tutorial===1&&!this.signals[0]) { this.tutorial=2; this.spawn(1,'taxi',0); }
@@ -182,6 +204,10 @@ export class Simulation {
     if(this.director&&this.tutorial>=3)this.updateDirector(dt);
     this.updateEvent(dt);
     if(this.highway)updateConvoy(this,dt);
+    if(this.handoff!==null&&!this.handoffBusy(this.handoff)){
+      const d=this.handoff;this.handoff=null;
+      this.command({type:'toggle',direction:d});
+    }
     const p=this.profile();
     for(const lane of this.lanes)lane.length=0;
     this.wrecks.length=0;

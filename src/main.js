@@ -52,7 +52,12 @@ class App {
     await Promise.all([...['miro-portrait.jpg'].map(name=>new Promise(resolve=>{const image=new Image();image.onload=image.onerror=resolve;image.src='./assets/'+name;})),document.fonts?.load('900 24px Nunito').catch(()=>{})]);
     await loading(100);
     this.show('menu');this.platform.ready();for(const key of notices)this.ui.toast(key);
-    this.view.canvas.addEventListener('click',e=>this.canvasInput(e));
+    const canvas=this.view.canvas;
+    for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','pointerleave']){
+      canvas.addEventListener(type,e=>this.streetInput(e));
+    }
+    canvas.addEventListener('click',()=>{if(this.screen==='photo')document.querySelector('#app').classList.remove('photo-hidden');});
+    addEventListener('resize',()=>this.cancelGesture());
     this.lastFrame=performance.now();this.lastHUD=0;this.animate=this.frame.bind(this);requestAnimationFrame(this.animate);
     if(__DEV__) {const {installDebug}=await import('./debug.js');installDebug(this);}
   }
@@ -70,7 +75,8 @@ class App {
     this.platform?.gameplay(Boolean(active));
     const menu=['menu','settings','brief','story','collection','challenges','progress','dispatch','postView'].includes(this.screen);
     this.audio.pause(!active,[...this.pause.reasons].some(r=>r!=='screen'),menu);
-    if(!active)this.input.clear();this.accumulator=0;
+    if(!active){this.input.clear();this.cancelGesture();}
+    this.accumulator=0;
   }
   show(screen) {
     if(screen==='brief')this.dialogueTopic=null;
@@ -78,6 +84,7 @@ class App {
     if(visible&&this.view.boundGame!==visible){this.view.setMap(visible.map);this.view.bind(visible);}
     if(['brief','progress','postView','results','incident'].includes(screen))this.ui?.toastElement.classList.remove('show');
     this.screen=screen;this.pause.set('screen',screen!=='gameplay');this.syncActivity();this.ui?.render();
+    this.view.controlling=screen==='gameplay';
     if(screen==='gameplay'){
       // The first click after a close-up must use the same camera as the first playable frame.
       this.view.currentZoom=this.view.zoom;
@@ -168,9 +175,12 @@ class App {
     if(name!=='toggle'&&name!=='pedestrian')this.audio.ui(name);
     const t=this.ui.t;
     if(name==='retrySave'){if(this.progress.save())this.ui.render();return;}
-    if(name==='toggle'||name==='pedestrian'||name==='detour') {if(this.screen==='gameplay'&&!this.pause.paused)this.input.push(name,Number(value));return;}
-    if(name==='stopAll') {if(this.screen==='gameplay'&&!this.pause.paused)this.input.push('stopAll');return;}
-    if(name==='routes') {this.view.showRoutes=!this.view.showRoutes;button?.setAttribute('aria-pressed',String(this.view.showRoutes));return;}
+    if(['toggle','pedestrian','detour','stopAll'].includes(name)){
+      this.cancelGesture();
+      if(this.screen==='gameplay'&&!this.pause.paused)this.input.push(name,Number(value));
+      return;
+    }
+    if(name==='routes') {this.view.showRoutes=!this.view.showRoutes;this.ui.root.querySelector('[data-action="routes"]')?.setAttribute('aria-checked',String(this.view.showRoutes));return;}
     if(name==='dispatch'&&this.screen==='menu')this.show('dispatch');
     else if(name==='takeDispatch'&&this.screen==='dispatch'&&(['repair','crash'].includes(value)||value==='freight'&&this.progress.grade>0)){this.dispatchKind=value;this.start('highway');}
     else if(['contract','tightContract'].includes(name)&&this.screen==='story'&&this.progress.canTakeContract(value))this.start(value,0,name==='tightContract');
@@ -261,8 +271,10 @@ class App {
     if(modal){if(e.code==='Escape')this.action('cancelConfirm');if(e.code==='Tab'){e.preventDefault();const buttons=[...modal.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();}return;}
     if(e.code==='Escape'){e.preventDefault();if(this.screen==='gameplay')this.action('pause');else if(this.screen==='paused')this.action('resume');else if(this.screen==='photo')this.action('exitPhoto');else if(this.screen==='incident')this.action('report');else if(['progress','postView','brief','dispatch','settings','collection','story','challenges'].includes(this.screen))this.action('back');return;}
     if(this.screen!=='gameplay'||this.pause.paused)return;
+    if(e.code==='Enter'&&e.target.matches('[tabindex="0"][data-action]')){e.preventDefault();e.target.click();return;}
+    if(e.code==='KeyV'){this.action('routes');return;}
     const d={KeyW:0,ArrowUp:0,KeyD:1,ArrowRight:1,KeyS:2,ArrowDown:2,KeyA:3,ArrowLeft:3}[e.code];
-    if(d!==undefined){e.preventDefault();this.audio.unlock();this.input.push((this.progress.data.settings.pedKey==='Control'?e.ctrlKey:e.shiftKey)?'pedestrian':'toggle',d);}
+    if(d!==undefined){e.preventDefault();this.action((this.progress.data.settings.pedKey==='Control'?e.ctrlKey:e.shiftKey)?'pedestrian':'toggle',d);}
     if(e.code==='KeyR'){const car=this.game.detourOption()?.car;if(car)this.action('detour',String(car.serial));}
     if(e.code==='Space'){e.preventDefault();this.action('stopAll');}
   }
@@ -278,6 +290,16 @@ class App {
         for(const [d,index] of [12,15,13,14].entries())if(pressed(index))this.action(buttons[4]?'pedestrian':'toggle',d);
         if(pressed(1))this.action('stopAll');
         if(pressed(2)){const v=this.game.detourOption()?.car;if(v)this.action('detour',v.serial);}
+        if(pressed(3))this.action('routes');
+        const [x=0,y=0]=pad.axes??[],tilt=Math.hypot(x,y);
+        if(tilt<.3){
+          if(this.stickChoice){this.sendGesture(this.stickChoice);this.setAim(null);}
+          this.stickChoice=null;this.stickReady=true;
+        }else if(tilt>.65&&this.stickReady&&!this.stroke){
+          const direction=Math.abs(x)>Math.abs(y)?(x>0?1:3):(y>0?2:0);
+          this.stickChoice=this.game.directions.includes(direction)?{type:'direct',direction}:null;
+          this.setAim(this.stickChoice);
+        }
       }
     }else if(pressed(1)||pressed(9)){
       if(this.screen==='results'&&pressed(1))this.action('menu');
@@ -298,11 +320,47 @@ class App {
     }
     this.padButtons=buttons;
   }
-  canvasInput(e) {
-    if(this.screen==='photo'){document.querySelector('#app').classList.remove('photo-hidden');return;}
-    if(this.screen!=='gameplay'||this.pause.paused)return;const rect=this.view.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
-    const direction=this.view.roadAt(x,y,this.game.directions);
-    if(direction!==undefined){this.audio.unlock();this.input.push('toggle',direction);}
+  setAim(command){
+    const v=this.view;
+    if(!v||v.aim?.type===command?.type&&v.aim?.direction===command?.direction)return;
+    v.aim=command;v.dirty=true;
+    v.canvas.style.cursor=command?'pointer':'';
+  }
+  cancelGesture(){
+    this.stroke=this.stickChoice=null;this.stickReady=false;this.setAim(null);
+  }
+  sendGesture(command){
+    if(!command||this.screen!=='gameplay'||this.pause.paused)return;
+    this.audio.unlock();this.input.push(command.type,command.direction);
+  }
+  streetInput(e){
+    if(this.screen!=='gameplay'||this.pause.paused)return;
+    const v=this.view,canvas=v.canvas,touch=e.pointerType==='touch',stroke=this.stroke;
+    if(e.type==='pointerleave'){if(!stroke&&!this.stickChoice)this.setAim(null);return;}
+    if(e.type==='lostpointercapture'||e.type==='pointercancel'){
+      if(stroke?.id===e.pointerId)this.cancelGesture();
+      return;
+    }
+    if(e.type==='pointerdown'&&(e.button===2||touch&&!e.isPrimary)||stroke&&e.type==='pointermove'&&(e.buttons&2)){
+      this.cancelGesture();this.sendGesture({type:'stopAll'});return;
+    }
+    if(!e.isPrimary||stroke&&stroke.id!==e.pointerId)return;
+    const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+    if(e.type==='pointerdown'){
+      if(e.button!==0)return;
+      this.cancelGesture();
+      canvas.setPointerCapture(e.pointerId);
+      const start=v.streetAt(x,y,this.game,touch);
+      this.stroke={id:e.pointerId,x,y,start};this.setAim(start);
+    }else if(stroke){
+      const dx=x-stroke.x,dy=y-stroke.y,drag=Math.hypot(dx,dy)>=(touch?22:14);
+      if(drag)stroke.dragged=true;
+      let command=drag?v.sweep(stroke.start,dx,dy,this.game.directions):stroke.dragged?null:stroke.start;
+      if(x<0||y<0||x>rect.width||y>rect.height)command=null;
+      if(e.type==='pointerup'){
+        this.cancelGesture();this.sendGesture(command);
+      }else this.setAim(command);
+    }else if(e.type==='pointermove'&&!touch&&!this.stickChoice&&!e.buttons)this.setAim(v.streetAt(x,y,this.game));
   }
   frame(now) {
     this.pollGamepad();

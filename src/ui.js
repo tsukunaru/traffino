@@ -49,10 +49,7 @@ export class UI {
       const content={story:()=>this.story(),collection:()=>this.collection(),challenges:()=>this.challenges(),progress:()=>this.progress(),settings:()=>this.settings()}[a.screen]?.()??'';
       this.root.innerHTML=`<div class="panel-wrap"><section class="panel panel-${a.screen}"><header class="panel-top">${this.button(t('back'),'back','','icon-text',false,'back')}<h1>${icon(a.screen==='settings'?'gear':a.screen)}${t(a.screen==='story'?'shifts':a.screen)}</h1>${this.wallet()}</header>${content}</section></div>`;
     }
-    if(a.screen==='gameplay'){
-      this.cacheHUD();
-      this.root.querySelector('[data-action="routes"]').setAttribute('aria-pressed',String(a.view.showRoutes));
-    }
+    if(a.screen==='gameplay')this.cacheHUD();
     if(a.progress.dirty&&a.screen!=='results'&&this.root.querySelector('.panel'))this.root.querySelector('.panel').insertAdjacentHTML('beforeend',this.button(t('retrySave'),'retrySave'));
     this.root.querySelector('h1')?.setAttribute('tabindex','-1');
     if(!['gameplay','photo','menu'].includes(a.screen))this.root.querySelector('h1')?.focus({preventScroll:true});
@@ -114,12 +111,31 @@ export class UI {
       <div class="dialogue-lines"><h1>${t('bridgeDuty')}</h1><p class="speech-balloon">${t('bridgeBrief')}</p><p>${t('bridgeQuota')}</p></div></div>
       <div class="reply-strip"><small>${t('chooseDispatch')}</small><div>${this.button(t('roadRepair')+' · '+range('repair'),'takeDispatch','repair','reply-choice ready')}${this.button(t('roadCrash')+' · '+range('crash'),'takeDispatch','crash','reply-choice')}${this.app.progress.grade?this.button(t('bridgeFreight')+' · +'+BRIDGE_FREIGHT.fee+' ◈','takeDispatch','freight','reply-choice'):''}</div></div></article></div>`;
   }
-  hud() {const t=this.t,g=this.app.game;return `<header class="hud"><div class="duty-readout"><div class="hud-brand">${icon('progress')}${g.mode==='hardcore'?`<small class="hardcore-label">${t('hardcore')}</small>`:''}<span>${t(g.mode==='story'?'shift':'day')} <b id="hud-day">1</b></span></div><div class="score-box"><span>${t('score')}</span><strong id="hud-score">0</strong><small id="hud-pay" title="${t('wageTerms')}">◈ 0</small></div><div class="flow-box"><span>${t('flow')}</span><strong id="hud-flow">×1.0</strong><div class="flow-track"><i id="flow-fill"></i></div></div><div class="time-box"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div></div><div class="hud-actions">${this.button(t('routes'),'routes','','round',false,'survey')}${this.button(t('pause'),'pause','','round',false,'pause')}</div></header><div id="event-banner" role="status"></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside><div class="road-controls">${DIRS.map((d,i)=>`<button class="road-control" id="road-${i}" data-action="toggle" data-value="${i}" aria-keyshortcuts="${['W ArrowUp','D ArrowRight','S ArrowDown','A ArrowLeft'][i]}" aria-label="${t(d)}"><span class="signal-chip" aria-hidden="true"><i></i><kbd>${['W','D','S','A'][i]}</kbd><b class="compass">${t(d).slice(0,1)}</b></span><span class="signal-state"></span><span class="lane-readout" aria-hidden="true"><i class="order-tag" hidden>◆</i><b class="turn-arrow"></b><span class="queue-count"></span><strong class="jam-count"></strong></span></button><button id="ped-${i}" class="ped-control" data-action="pedestrian" data-value="${i}" aria-label="${t('pedButton')} ${t(d)}" hidden>${icon('person')}<span>0</span></button>`).join('')}</div><footer class="game-footer"><div class="game-help"><span>${t('controls')}</span><span id="hud-goal"></span><span id="hud-objectives"></span></div><button id="detour" data-action="detour" aria-keyshortcuts="R" hidden></button><button class="stop-all" data-action="stopAll" aria-keyshortcuts="Space"><kbd aria-hidden="true">␣</kbd>${t('allStop')}</button></footer><aside id="mentor" class="mentor-note"><img class="mentor-thumb" src="./assets/miro-portrait.jpg" width="56" height="62" alt=""><div class="radio-copy"><small>${t('miroName')} <b></b></small><div role="status" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div></div></aside><div class="orientation-note">${t('orientation')}</div>`;}
+  hud() {
+    const t=this.t,g=this.app.game;
+    return `<header class="hud"><div class="duty-readout">
+      <div class="hud-brand">${icon('progress')}${g.mode==='hardcore'?`<small class="hardcore-label">${t('hardcore')}</small>`:''}<span>${t(g.mode==='story'?'shift':'day')} <b id="hud-day">1</b></span></div>
+      <div class="score-box"><span>${t('score')}</span><strong id="hud-score">0</strong><small id="hud-pay" title="${t('wageTerms')}">◈ 0</small></div>
+      <div class="flow-box" role="switch" tabindex="0" data-action="routes" aria-checked="${this.app.view.showRoutes}" aria-keyshortcuts="V" title="${t('routes')} · V"><span>${t('flow')}</span><strong id="hud-flow">×1.0</strong><div class="flow-track"><i id="flow-fill"></i></div></div>
+      <div class="time-box" role="button" tabindex="0" data-action="pause" aria-keyshortcuts="Escape" title="${t('pause')} · Esc"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div>
+    </div></header>
+    <div id="event-banner" role="status"></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside>
+    <div class="road-controls">${DIRS.map((d,i)=>`
+      <div class="road-control" id="road-${i}" role="switch" tabindex="0" data-action="toggle" data-value="${i}" aria-keyshortcuts="${['W ArrowUp','D ArrowRight','S ArrowDown','A ArrowLeft'][i]}">
+        <span class="lane-key" aria-hidden="true"><kbd>${['W','D','S','A'][i]}</kbd><b class="compass">${t(d).slice(0,1)}</b></span>
+        <span class="lane-readout" aria-hidden="true"><i class="order-tag" hidden>◆</i><b class="turn-arrow"></b><span class="queue-count"></span><strong class="jam-count"></strong></span>
+      </div>
+      <div id="ped-${i}" class="ped-control" role="button" tabindex="0" data-action="pedestrian" data-value="${i}" hidden>${icon('person')}<span>0</span></div>`).join('')}
+      <div id="detour" role="button" tabindex="0" data-action="detour" aria-keyshortcuts="R" hidden><span>↷ R</span></div>
+    </div>
+    <footer class="game-footer"><div class="game-help"><span id="hud-goal"></span><span id="hud-objectives"></span></div>
+      <div class="gesture-hint"><strong id="gesture-title"></strong><span id="gesture-tip"></span></div>
+    </footer><aside id="mentor" class="mentor-note"><img class="mentor-thumb" src="./assets/miro-portrait.jpg" width="56" height="62" alt=""><div class="radio-copy"><small>${t('miroName')} <b></b></small><div role="status" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div></div></aside><div class="orientation-note">${t('orientation')}</div>`;}
   cacheHUD() {
-    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','mentor','detour'])this.hudRefs[id]=this.root.querySelector('#'+id);
+    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','mentor','detour','gesture-title','gesture-tip'])this.hudRefs[id]=this.root.querySelector('#'+id);
     const call=this.hudRefs['emergency-banner'];
     this.crewCall={name:call.querySelector('strong'),route:call.querySelector('span'),clock:call.querySelector('[role=timer]')};
-    this.roadRefs=DIRS.map((_,i)=>{const button=this.root.querySelector('#road-'+i);return {button,order:button.querySelector('.order-tag'),state:button.querySelector('.signal-state'),queue:button.querySelector('.queue-count'),turn:button.querySelector('.turn-arrow'),jam:button.querySelector('.jam-count'),ped:this.root.querySelector('#ped-'+i)};});
+    this.roadRefs=DIRS.map((_,i)=>{const button=this.root.querySelector('#road-'+i);return {button,order:button.querySelector('.order-tag'),queue:button.querySelector('.queue-count'),turn:button.querySelector('.turn-arrow'),jam:button.querySelector('.jam-count'),ped:this.root.querySelector('#ped-'+i)};});
   }
   updateHUD() {
     if(!this.hudRefs)return;const t=this.t,g=this.app.game,r=this.hudRefs,v=this.app.view;
@@ -179,12 +195,28 @@ export class UI {
     }
     if(banner.textContent!==message)banner.textContent=message;
     banner.hidden=!message;
-    const detour=g.detourOption(),button=r.detour;
-    button.hidden=!detour;
+    const detour=g.detourOption(),flag=r.detour;
+    flag.hidden=!detour;
     if(detour){
-      button.dataset.value=String(detour.car.serial);
-      button.textContent=t('detour')+' · '+t(DIRS[detour.car.direction])+' → '+t(DIRS[detour.route.exit])+' [R]';
+      const car=detour.car,p=v.project(car.x,car.z,1.1);
+      flag.dataset.value=String(car.serial);
+      flag.style.left=p.x+'px';flag.style.top=p.y+'px';
+      flag.setAttribute('aria-label',t('detour')+' · '+t(DIRS[car.direction])+' → '+t(DIRS[detour.route.exit]));
     }
+    const aim=v.aim,d=aim?.direction;
+    let title=t('gestureIdle'),tip=t('gestureHelp');
+    if(aim?.type==='stopAll'){title=t('allStop');tip=t('stopHint');}
+    else if(aim?.type==='pedestrian'){title=t('pedButton')+' · '+t(DIRS[d]);tip=t('zebraHint');}
+    else if(detour&&(!aim||aim.type==='detour')){title=flag.getAttribute('aria-label');tip=t('detourHint');}
+    else if(aim&&aim.type!=='detour'){
+      const closing=aim.type==='close'||aim.type==='toggle'&&(g.signals[d]||g.pendingGreen===d);
+      title=t(DIRS[d])+' · '+t(aim.type==='direct'?'soloLane':closing?'closeLane':'openLane');
+      tip=t(this.app.stickChoice?'stickRelease':aim.type==='toggle'?'sweepHint':'releaseHint');
+    }else if(g.pendingGreen!=null&&!g.signals[g.pendingGreen]){
+      title=t(DIRS[g.pendingGreen])+' · '+t('queuedGreen');tip=t('waitingClear');
+    }
+    if(r['gesture-title'].textContent!==title)r['gesture-title'].textContent=title;
+    if(r['gesture-tip'].textContent!==tip)r['gesture-tip'].textContent=tip;
     r['emergency-banner'].hidden=!emergency;
     if(emergency){
       const {name,route,clock}=this.crewCall;
@@ -198,19 +230,19 @@ export class UI {
       if(route.textContent!==detail)route.textContent=detail;
       clock.textContent=Math.ceil(emergency.emergencyLeft)+t('seconds');
     }
-    const hudBottom=this.root.querySelector('.hud').getBoundingClientRect().bottom-this.root.getBoundingClientRect().top;
+    v.lesson=g.tutorial===0||g.tutorial===1&&g.stats.passed>0?0:g.tutorial===2?1:null;
     for(let d=0;d<4;d++) {
       const el=this.roadRefs[d],point=v.roadPoint(d),q=g.queues[d],danger=g.dangerStates[d];
-      point.y=Math.max(point.y,hudBottom+el.button.offsetHeight/2+6);
       el.button.hidden=!g.directions.includes(d);
       el.button.classList.toggle('circuit-served', g.circuit?.has(d) ?? false);
-      el.button.style.left=point.x+'px';el.button.style.top=point.y+'px';el.button.classList.toggle('is-go',g.signals[d]);el.button.classList.toggle('is-danger',danger);el.button.classList.toggle('tutorial-pulse',g.tutorial===0||g.tutorial===1&&g.stats.passed>0?d===0:g.tutorial===2?d===1:false);
+      el.button.style.left=point.x+'px';el.button.style.top=point.y+'px';el.button.classList.toggle('is-go',g.signals[d]);el.button.classList.toggle('is-danger',danger);el.button.classList.toggle('tutorial-pulse',v.lesson===d);
+      el.button.classList.toggle('targeted',aim?.direction===d&&['toggle','direct','close'].includes(aim.type));
       const priority=emergency&&!emergency.committed&&emergency.direction===d;
       el.button.classList.toggle('is-priority',Boolean(priority));
-      const pending=g.highway?.requested===d&&!g.signals[d];
+      const pending=g.pendingGreen===d&&!g.signals[d];
       el.button.classList.toggle('is-pending',pending);
-      el.button.setAttribute('aria-pressed',String(g.signals[d]));
-      el.state.textContent=t(pending?'queuedGreen':g.signals[d]?'go':'stopped');
+      el.button.setAttribute('aria-checked',String(g.signals[d]));
+      const state=t(pending?'queuedGreen':g.signals[d]?'go':'stopped');
       const waitTime=g.highway&&q.count?Math.floor(q.longest):0;
       el.queue.textContent=q.count>0?String(q.count)+(waitTime?' · ◷ '+waitTime+t('seconds'):''):'';
       const lane=g.lanes[d], first=lane.findIndex(car=>car.active&&!car.committed);
@@ -223,11 +255,11 @@ export class UI {
       const held=q.jam>0&&bridgeHoldsQueue(g,d);
       el.jam.textContent=q.jam>0?(held?'Ⅱ ':'! ')+Math.max(0,Math.ceil(g.jamLimit-q.jam)):danger?'!':'';
       const turns=['turnStraight','turnLeft','turnRight'];
-      const label=[t(DIRS[d]),el.state.textContent,priority&&t(emergency.kind),!el.order.hidden&&t('scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
+      const label=[t(DIRS[d]),state,priority&&t(emergency.kind),!el.order.hidden&&t('scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
       const action=t(pending?'cancelGreen':g.signals[d]?'closeLane':'openLane');
       const manifest=marked?.sailing?' · '+t(marked.sailing):'';
       el.button.setAttribute('aria-label',label+manifest+' · '+action);el.button.title=label+manifest+' · '+action;
-      const crossing=v.crossingPoint(d),active=g.crossingOccupied(d);el.ped.hidden=!g.waitingPeople[d]&&!active;el.ped.style.left=crossing.x+'px';el.ped.style.top=crossing.y+'px';el.ped.querySelector('span').textContent=active?'•••':g.waitingPeople[d];el.ped.disabled=active;el.ped.title=this.app.progress.data.settings.pedKey+' + '+['W','D','S','A'][d];el.ped.setAttribute('aria-keyshortcuts',el.ped.title.replaceAll(' ',''));el.ped.classList.toggle('walking',active);el.ped.setAttribute('aria-label',t('pedButton')+' · '+t(DIRS[d])+' · '+g.waitingPeople[d]);
+      const crossing=v.crossingPoint(d),active=g.crossingOccupied(d);el.ped.hidden=!g.waitingPeople[d]&&!active;el.ped.style.left=crossing.x+'px';el.ped.style.top=crossing.y+'px';el.ped.querySelector('span').textContent=active?'•••':g.waitingPeople[d];el.ped.setAttribute('aria-disabled',String(active));el.ped.title=this.app.progress.data.settings.pedKey+' + '+['W','D','S','A'][d];el.ped.setAttribute('aria-keyshortcuts',el.ped.title.replaceAll(' ',''));el.ped.classList.toggle('walking',active);el.ped.setAttribute('aria-label',t('pedButton')+' · '+t(DIRS[d])+' · '+g.waitingPeople[d]);
     }
     const teaching=g.mode==='story'&&(g.tutorial<4||g.elapsed<9);
     const school=g.mode==='schoolRun' && g.stats.pupils<3;
@@ -367,7 +399,7 @@ export class UI {
       </section>
       <section class="preferences"><h2>${icon('pad')}${t('playOptions')}</h2>
       <label><span>${t('pedModifier')}</span><select data-setting="pedKey">${['Shift','Control'].map(key=>`<option ${s.pedKey===key?'selected':''}>${key}</option>`).join('')}</select></label><label><span>${t('language')}</span><select data-setting="language"><option value="ru" ${this.app.language==='ru'?'selected':''}>Русский</option><option value="en" ${this.app.language==='en'?'selected':''}>English</option></select></label><label><span>${t('quality')}</span><select data-setting="quality">${['low','medium','high'].map(q=>`<option value="${q}" ${s.quality===q?'selected':''}>${t(q)}</option>`).join('')}</select></label>${['shake','haptics'].map(k=>`<label><span>${t(k)}</span><input type="checkbox" data-setting="${k}" ${s[k]?'checked':''}></label>`).join('')}
-      <small>${t('padHint')}</small></section></div>
+      <small>${t('padHint')}</small><details class="gesture-guide"><summary>${t('gestureGuide')}</summary>${['sweepGuide','stopGuide','crossGuide','stickGuide'].map(key=>`<p>${t(key)}</p>`).join('')}</details></section></div>
       <footer class="options-footer"><small>Traffino · ${VERSION}</small>${this.app.platform.fullscreenAvailable?this.button(t('fullscreen'),'fullscreen'):''} ${this.button(t('reset'),'reset','','danger-button')}</footer>`;
   }
   confirm(text,action,label,value='',detail='') {const t=this.t;this.confirmTrigger=document.activeElement;const overlay=document.createElement('div');overlay.className='confirm-overlay';overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-label="${text}">${icon(action==='confirmPromotion'?'star':'beacon')}<h2>${text}</h2>${detail}<div class="button-row">${this.button(label,action,value,action==='confirmPromotion'?'primary':'danger-button')}${this.button(t('cancel'),'cancelConfirm')}</div></section>`;this.root.append(overlay);overlay.querySelector('[data-action="cancelConfirm"]').focus();}

@@ -10,7 +10,7 @@ export class AudioSystem {
     this.panAt=panAt;
     this.settings={master:.65,music:.35,sfx:.7,traffic:.7,dispatchVolume:.7};
     this.paused=true;this.suspended=false;this.inMenu=false;
-    this.cache=new Map();this.loops={};this.tracks={};this.moving=new Set();
+    this.cache=new Map();this.loops={};this.tracks={};this.streetVoices=new Set();
     this.voices=0;this.cooldowns={};this.nextAmbience=0;this.nextSiren=0;this.sirenEnds=0;
     this.lastFlow=1;this.nextMix=0;this.passes=0;this.calls=0;
   }
@@ -97,6 +97,10 @@ export class AudioSystem {
     }
   }
   pause(value,suspend=value,inMenu=false){
+    if(value&&!this.paused){
+      for(const voice of this.streetVoices)voice.fade();
+      this.sirenCar=null;this.sirenEnds=this.nextPass=0;
+    }
     this.paused=value;this.suspended=suspend;this.inMenu=inMenu;
     if(!this.ctx)return;
     this.apply(this.settings);
@@ -131,11 +135,17 @@ export class AudioSystem {
     const source=this.ctx.createBufferSource(),gain=this.ctx.createGain(),panner=this.ctx.createStereoPanner();
     source.buffer=buffer;gain.gain.value=volume;panner.pan.value=Math.max(-.72,Math.min(.72,pan));
     source.connect(gain);gain.connect(panner);panner.connect(this.channels[channel]);
-    const voice=car&&{car,serial:car.serial,pan:panner.pan};
-    if(voice)this.moving.add(voice);
+    const voice=channel!=='UI'&&{car,serial:car?.serial,pan:panner.pan,fade:()=>{
+      const now=this.ctx.currentTime;
+      smooth(gain.gain,0,now,.008);
+      source.stop(now+.04);
+    }};
+    if(voice)this.streetVoices.add(voice);
+    if(car&&channel==='Dispatch')this.sirenVoice=voice;
     this.voices++;
     source.onended=()=>{
-      this.voices--;if(voice)this.moving.delete(voice);
+      this.voices--;if(voice)this.streetVoices.delete(voice);
+      if(this.sirenVoice===voice)this.sirenVoice=null;
       source.disconnect();gain.disconnect();panner.disconnect();
     };
     source.start();return buffer.duration;
@@ -171,10 +181,13 @@ export class AudioSystem {
     const t=this.ctx.currentTime,emergency=game.urgentVehicle;
     if(this.game!==game){
       this.game=game;this.nextAmbience=t+3;this.lastFlow=1;this.blink=0;
-      this.sirenCar=null;this.moving.clear();
+      this.nextPass=this.nextMix=0;
     }
-    if(!emergency)this.sirenCar=null;
-    else if(t>=this.sirenEnds&&(emergency!==this.sirenCar||emergency.serial!==this.sirenSerial||t>=this.nextSiren)){
+    if(this.sirenCar&&(emergency!==this.sirenCar||emergency?.serial!==this.sirenSerial)){
+      this.sirenVoice?.fade();this.sirenVoice=null;
+      this.sirenCar=null;this.sirenEnds=Math.min(this.sirenEnds,t+.04);
+    }
+    if(emergency&&t>=this.sirenEnds&&(!this.sirenCar||t>=this.nextSiren)){
       const repeat=emergency===this.sirenCar&&emergency.serial===this.sirenSerial;
       const cue=emergency.kind+(repeat&&this.calls%2?'2':'');
       const duration=this.play(cue,.30,'Dispatch',0,this.pan(emergency),12,emergency);
@@ -190,9 +203,8 @@ export class AudioSystem {
     this.music(night?'evening':game.mode==='rush'?'rush':'day',urgent?.25:game.flow>2?.58:.49);
     if(Math.floor(game.flow)>this.lastFlow)this.play('flow',.16,'SFX',3);
     this.lastFlow=Math.floor(game.flow);
-    for(const voice of this.moving){
-      if(voice.car.serial!==voice.serial||!voice.car.active)this.moving.delete(voice);
-      else smooth(voice.pan,Math.max(-.8,Math.min(.8,this.pan(voice.car))),t,.07);
+    for(const voice of this.streetVoices){
+      if(voice.car?.active&&voice.car.serial===voice.serial)smooth(voice.pan,Math.max(-.8,Math.min(.8,this.pan(voice.car))),t,.07);
     }
     for(const key of MOTORS){
       const layer=this.loops[key];

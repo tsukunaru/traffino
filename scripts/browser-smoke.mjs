@@ -23,7 +23,7 @@ const chrome=spawn(desktop||process.env.CHROME_PATH||'C:\\Program Files\\Google\
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let socket,cdp,evaluate;const errors=[],checks=[];
 try {
   let endpoint;
-  for(let i=0;i<100;i++){try{const port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];const pages=await fetch(`http://127.0.0.1:${port}/json/list`).then(r=>r.json());endpoint=pages.find(p=>p.type==='page')?.webSocketDebuggerUrl;if(endpoint)break;}catch{}await sleep(100);}
+  for(let i=0;i<(desktop?450:100);i++){try{const port=(await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0];const pages=await fetch(`http://127.0.0.1:${port}/json/list`).then(r=>r.json());endpoint=pages.find(p=>p.type==='page')?.webSocketDebuggerUrl;if(endpoint)break;}catch{}await sleep(100);}
   assert.ok(endpoint,'Chrome debugging endpoint');socket=new WebSocket(endpoint);await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true});});
   let id=0;const pending=new Map(),assets=new Set();
   socket.addEventListener('message',({data})=>{const m=JSON.parse(data);if(m.method==='Network.responseReceived'&&m.params.response.status===200)assets.add(m.params.response.url);if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')errors.push(m.params.args.map(a=>a.value??a.description).join(' '));if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}});
@@ -31,6 +31,12 @@ try {
   evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
   const wait=async expression=>{for(let i=0;i<(desktop?650:180);i++){if(await evaluate(`Boolean(${expression})`))return;await sleep(60);}throw Error('Timeout: '+expression);};
   const click=async selector=>{const point=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw Error('Unavailable button: '+${JSON.stringify(selector)});e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});};
+  const mouse=(type,p,button='left')=>cdp('Input.dispatchMouseEvent',{type,...p,button,buttons:type==='mouseReleased'?0:button==='right'?2:1,clickCount:1});
+  const drag=async(from,to)=>{await mouse('mousePressed',from);await mouse('mouseMoved',to);};
+  const stopTraffic=async()=>{
+    await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+    await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+  };
   const learn=async id=>{
     await click('#skill-'+id);
     await click('[data-action="learn"][data-value="'+id+'"]');
@@ -102,10 +108,10 @@ try {
     check('player can ask about pay before accepting',await evaluate('document.querySelector(".speech-balloon").textContent.includes("1 ◈")&&!!document.querySelector(".your-line")'));
     await enterShift();
     await wait('document.querySelector("#road-0")');
-    check('first frame includes the mentor and road state',await evaluate('document.querySelector("#road-1").getAttribute("aria-pressed")==="false"&&document.querySelector("#mentor strong").textContent==="Открой северную дорогу."'));
+    check('first frame includes the mentor and road state',await evaluate('document.querySelector("#road-1").getAttribute("aria-checked")==="false"&&document.querySelector("#mentor strong").textContent==="Открой северную дорогу."'));
     await click('#road-1');await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
-    check('first lesson waits for the correct road',await evaluate('document.querySelector("#road-1").getAttribute("aria-pressed")==="false"'));
-    await click('#road-0'); await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="true"');
+    check('first lesson waits for the correct road',await evaluate('document.querySelector("#road-1").getAttribute("aria-checked")==="false"'));
+    await click('#road-0'); await wait('document.querySelector("#road-0").getAttribute("aria-checked")==="true"');
     await wait('Number(document.querySelector("#hud-score").dataset.score)>0');
     await wait('document.querySelector("#hud-pay").textContent.includes("1")');
     check('radio lesson advances on the first recorded car',await evaluate('document.querySelector("#mentor strong").textContent==="Закрой северную дорогу."&&!document.querySelector("#mentor").hidden'));
@@ -120,14 +126,14 @@ try {
     await evaluate(`(()=>{const q=document.querySelector('[data-setting="quality"]');q.value='low';q.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     await click('[data-action="back"]');await click('[data-action="continue"]');await enterShift();
     await click('#road-0');await wait('Number(document.querySelector("#hud-score").dataset.score)>0');
-    await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="false"');
-    await click('#road-1');await wait('document.querySelector("#road-1").getAttribute("aria-pressed")==="true"');
+    await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-checked")==="false"');
+    await click('#road-1');await wait('document.querySelector("#road-1").getAttribute("aria-checked")==="true"');
     await evaluate(`(()=>{let previous=-1;function operate(){
       const clock=document.querySelector('#hud-time');if(!clock)return;
       const [m,s]=clock.textContent.split(':').map(Number),elapsed=60-m*60-s;
       if(elapsed!==previous){previous=elapsed;for(let d=0;d<4;d++){
         const b=document.querySelector('#road-'+d),go=elapsed%10<6&&d%2===1-Math.floor(elapsed/10)%2;
-        if((b.getAttribute('aria-pressed')==='true')!==go)b.click();
+        if((b.getAttribute('aria-checked')==='true')!==go)b.click();
       }}requestAnimationFrame(operate);
     }operate();})()`);
     const deadline=Date.now()+240000;
@@ -153,12 +159,14 @@ try {
     await click('[data-action="back"]');await click('[data-action="dispatch"]');
     await click('[data-action="takeDispatch"][data-value="repair"]');
     await wait('document.querySelector("#event-banner")?.textContent.includes("Поломка автобуса")');
-    await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="true"&&document.querySelector("#hud-time").textContent<"2:29"');
-    await click('#road-2');await wait('document.querySelector("#road-2 .signal-state").textContent==="Ожидает"');
+    await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-checked")==="true"&&document.querySelector("#hud-time").textContent<"2:29"');
+    const [south,middle]=await evaluate(`(()=>{const road=document.querySelector('#road-2').getBoundingClientRect();return [{x:road.x+road.width/2,y:road.y+road.height/2},{x:innerWidth/2,y:innerHeight/2}]})()`);
+    await drag(south,middle);await mouse('mouseReleased',middle);
+    await wait('document.querySelector("#road-2.is-pending")?.getAttribute("aria-label").includes("Ожидает")');
     check('Windows bridge reports occupied vehicles and the waiting time of the requested bank',await evaluate('document.querySelector("#event-banner").textContent.includes("Машин на мосту")&&document.querySelector("#road-2 .queue-count").textContent.includes("◷")'));
     await shot('bridge-handoff','webp');
-    await wait('document.querySelector("#road-2").getAttribute("aria-pressed")==="true"');
-    check('packaged highway hands the lane to the second convoy',await evaluate('document.querySelector("#road-0").getAttribute("aria-pressed")==="false"&&document.querySelector("#road-1").hidden'));
+    await wait('document.querySelector("#road-2").getAttribute("aria-checked")==="true"');
+    check('packaged highway hands the lane to the second convoy',await evaluate('document.querySelector("#road-0").getAttribute("aria-checked")==="false"&&document.querySelector("#road-1").hidden'));
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
     await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');await click('[data-action="contract"][data-value="schoolRun"]');
     await wait('!document.querySelector("#road-0 .order-tag").hidden');
@@ -168,7 +176,7 @@ try {
     await wait('document.querySelector("#mentor strong").textContent.includes("на тротуаре")');
     await click('#road-0');
     await wait('document.querySelector("#hud-objectives").textContent.includes("Ученики в школе: 3/3")');
-    check('the class reaches the school while traffic resumes',await evaluate('document.querySelector("#road-0").getAttribute("aria-pressed")==="true" && document.querySelector("#mentor").hidden'));
+    check('the class reaches the school while traffic resumes',await evaluate('document.querySelector("#road-0").getAttribute("aria-checked")==="true" && document.querySelector("#mentor").hidden'));
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
     await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');await click('[data-action="contract"][data-value="dockRun"]');
     await wait('!document.querySelector("#road-3 .order-tag").hidden');
@@ -176,7 +184,7 @@ try {
     await click('#road-3');await wait('document.querySelector("#hud-objectives").textContent.includes("Чайка: 1/2")');
     check('the packaged quay books a real truck to the correct vessel',await evaluate('document.querySelector("#hud-objectives").textContent.includes("Волна: 0/2")'));
     const portWallet=await evaluate('JSON.parse(window.traffinoProfile.read(false)).coins');
-    await click('[data-action="stopAll"]');await wait('document.querySelector(".incident-report")');
+    await stopTraffic();await wait('document.querySelector(".incident-report")');
     check('a real port queue reaches the incident camera',await evaluate('document.querySelector(".incident-report p")?.textContent.includes("В очереди")'));
     await click('[data-action="report"]');
     check('the jam report names the queue and keeps the unsigned shift out of the wallet',await evaluate(`document.querySelector(".review-fact").textContent.includes("В очереди")&&document.querySelector(".review-speech p").textContent.includes("выезд")&&JSON.parse(window.traffinoProfile.read(false)).coins===${portWallet}`));
@@ -205,7 +213,57 @@ try {
   await viewport(1280,720);await cdp('Page.navigate',{url});await wait('document.querySelector(".hero")');
   check('ready once with interactive menu',await evaluate('__sdkQA.ready===1'));
   check('station sign and Cyrillic font loaded',await evaluate('document.querySelector(".street-sign").textContent==="Traffino"&&document.fonts.check("900 24px Nunito")'));
-  if(process.argv.includes('--interface')){
+  if(process.argv.includes('--gestures')){
+    await click('[data-action="continue"]');await enterShift();
+    await evaluate(`(()=>{const a=__traffino;a.progress.data.story.fill(2);a.start('endless');
+      const g=a.game;g.director=false;g.clearTraffic();g.waitingPeople.fill(0);
+      for(const d of g.directions)g.spawn(d,['taxi','bus','car','van'][d],0);
+      for(let i=0;i<230;i++)g.tick();
+      document.querySelector('.debug-panel').hidden=true;a.ui.toastElement.classList.remove('show');})()`);
+    const point=(x,z)=>evaluate(`(()=>{const v=__traffino.view,p=v.project(${x},${z},.22),r=v.canvas.getBoundingClientRect();return {x:r.x+p.x,y:r.y+p.y}})()`);
+    const tap=async(p,button)=>{await mouse('mousePressed',p,button);await mouse('mouseReleased',p,button);};
+    const signals=async(mask,name)=>{
+      const state=`__traffino.game.signals.map(Number).join("")==="${mask}"`;
+      await wait(state);await sleep(100);check(name,await evaluate(state));
+    };
+    const north=await point(1.7,-19),east=await point(19,-1.7),inside=await point(11,-1.7),center=await point(0,0);
+    check('no floating buttons during a shift',await evaluate('document.querySelectorAll("#ui button").length===0'));
+    await drag(east,inside);await wait('__traffino.view.aim?.type==="direct"');
+    await signals('0000','preview before release');await shot('baton-sweep','webp');
+    await mouse('mouseReleased',inside);await signals('0100','swipe toward center');
+    await drag(inside,east);await mouse('mouseReleased',east);await signals('0000','swipe away closes');
+    await drag(east,inside);await mouse('mouseMoved',east);await mouse('mouseReleased',east);
+    await signals('0000','returning to origin cancels');
+    await tap(north);await signals('1000','tap on far half of the road');
+    await tap(center);await signals('0000','center stops traffic');
+    await tap(north);await signals('1000','reopen road');await tap(east,'right');await signals('0000','secondary click stops');
+    await evaluate(`(()=>{const a=__traffino,axes=[0,0];a.game.clearTraffic();
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{mapping:'standard',buttons:[],axes}]});
+      a.pollGamepad();axes[0]=-1;a.pollGamepad();axes[0]=0;a.pollGamepad();delete navigator.getGamepads;a.padButtons=null;})()`);
+    await signals('0001','stick returns to center to confirm');
+    await viewport(390,844);
+    await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+    const touch=(type,...touchPoints)=>cdp('Input.dispatchTouchEvent',{type,touchPoints});
+    const origin=await point(0,0),target=await point(0,-15);
+    await touch('touchStart',origin);await touch('touchMove',target);await touch('touchCancel');
+    await signals('0001','touch cancel leaves traffic unchanged');
+    await touch('touchStart',origin);await touch('touchMove',target);await touch('touchEnd');
+    await signals('1000','portrait sweep switches exclusively');
+    await touch('touchStart',origin,target);await touch('touchEnd');await signals('0000','two finger stop');
+    await evaluate('__traffino.game.waitingPeople[0]=2');
+    const zebra=await point(0,-(await evaluate('__traffino.game.map.entry'))-.8);
+    await touch('touchStart',zebra);await touch('touchEnd');
+    await wait('__traffino.game.crossingOccupied(0)');await signals('0000','tap on zebra releases people only');
+    await touch('touchStart',zebra);await touch('touchEnd');await sleep(100);
+    check('a second tap on the occupied crossing cannot open the road',await evaluate('!__traffino.game.signals[0]'));
+    await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});await viewport(1280,720);
+    await evaluate('__traffino.start("highway")');await sleep(300);
+    const bank=await point(0,19),bridge=await point(0,0);
+    await drag(bank,bridge);await mouse('mouseReleased',bridge);await signals('0010','south bridge approach');
+    await tap(bridge);await signals('0000','bridge center stops');
+    await click('[data-action="pause"]');await wait('__traffino.screen==="paused"');
+    check('no runtime errors',!errors.length);console.log('Gestures PASS: '+checks.length+' checks');
+  }else if(process.argv.includes('--interface')){
     await evaluate('document.querySelector(".debug-panel").hidden=true');
     await evaluate('Promise.all(["nav","controls","map","sign"].map(name=>{const img=new Image();img.src="assets/ui-"+name+".webp";return img.decode()}))');
     check('painted menu icons',await evaluate('document.querySelectorAll(".menu-bottom .art-icon").length===5&&!!document.querySelector("[data-action=settings] .art-icon")'));
@@ -346,7 +404,7 @@ try {
       for(let i=0;i<180;i++)g.tick();g.spawn(3,'ambulance',2);
       for(let i=0;i<30;i++)g.tick();g.spawn(1,'firetruck',0);
       for(let i=0;i<120;i++)g.tick();a.ui.updateHUD();a.ui.toastElement.classList.remove('show');})()`);
-    await wait('document.querySelector("#road-3.is-priority")&&document.querySelector(".crew-call span").textContent.includes("Впереди машин 1")');
+    await wait('document.querySelector("#road-3.is-priority")&&document.querySelector(".crew-call span").textContent.includes("Впереди машин 1")&&__traffino.audio.sirenCar?.kind==="ambulance"');
     check('only the waiting ambulance is marked across two active calls',await evaluate('document.querySelectorAll(".road-control.is-priority").length===1&&__traffino.audio.sirenCar===__traffino.game.urgentVehicle'));
     await shot('responder-dispatch','webp');
     const crewPhoto=async name=>{
@@ -465,10 +523,10 @@ try {
     check('printed clock and six harbor trips fit on a phone',await evaluate('document.querySelector(".panel").scrollWidth<=document.querySelector(".panel").clientWidth+1 && document.querySelectorAll(".contract-card:nth-child(2) tbody tr").length===6 && document.querySelector("tbody").textContent.includes("1:27")'));
     await click('.contract-card summary');await viewport(1280,720);
     await startJob('schoolRun');
-    await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="true"');await click('#ped-0');
+    await click('#road-0');await wait('document.querySelector("#road-0").getAttribute("aria-checked")==="true"');await click('#ped-0');
     await wait('__traffino.input.queue.length===0');
     check('school patrol holds the class at a live approach',await evaluate('__traffino.game.pedestrianHead[0]===0&&document.querySelector("#mentor strong").textContent.includes("зебры")'));
-    await click('[data-action="stopAll"]');await wait('document.querySelector("#mentor strong").textContent.includes("свободна")');
+    await stopTraffic();await wait('document.querySelector("#mentor strong").textContent.includes("свободна")');
     await click('#ped-0');await wait('__traffino.game.people.some(p=>p.active&&p.direction===0&&p.x>-.4)');
     const photographClass=async name=>{
       await click('[data-action="pause"]');await click('[data-action="photo"]');
@@ -677,18 +735,18 @@ try {
   }
   await viewport(1280,720);
   await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'w',code:'KeyW',windowsVirtualKeyCode:87});await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'w',code:'KeyW',windowsVirtualKeyCode:87});
-  await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="true"');checks.push('keyboard command');
+  await wait('document.querySelector("#road-0").getAttribute("aria-checked")==="true"');checks.push('keyboard command');
   if(!production){
-    check('only inbound asphalt takes a direction',await evaluate(`(()=>{const {view:v,game:g}=__traffino;
-      const hit=(x,z)=>{const p=v.project(x,z,.22);return v.roadAt(p.x,p.y,g.directions);};
-      return [hit(-1.7,-18),hit(18,-1.7),hit(1.7,18),hit(-18,1.7)].join()==='0,1,2,3' && [hit(0,0),hit(14,14),hit(1.7,-18)].every(d=>d===undefined);})()`));
+    check('full road, central all-stop and inert scenery',await evaluate(`(()=>{const {view:v,game:g}=__traffino;
+      const hit=(x,z)=>{const p=v.project(x,z,.22);return v.streetAt(p.x,p.y,g);};
+      return [hit(-1.7,-18),hit(18,-1.7),hit(1.7,18),hit(-18,1.7),hit(1.7,-18)].map(c=>c.direction).join()==='0,1,2,3,0'&&hit(0,0).type==='stopAll'&&!hit(14,14);})()`));
   }
   await shot('signals','webp');
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await wait('Number(document.querySelector("#hud-score").dataset.score)>0');
   const north=await evaluate('(()=>{const r=document.querySelector("#road-0").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()');
   await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[north]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  await wait('document.querySelector("#road-0").getAttribute("aria-pressed")==="false"');checks.push('touch toggles a compact signal');
+  await wait('document.querySelector("#road-0").getAttribute("aria-checked")==="false"');checks.push('touch toggles a road through its label');
   const touch=await evaluate('(()=>{const r=document.querySelector("[data-action=pause]").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()');
   await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await wait('document.querySelector(".pause-card")');checks.push('touchscreen button input');
   const pausedTime=production?null:await evaluate('__traffino.game.time');await sleep(150);
@@ -761,7 +819,7 @@ try {
         await evaluate(`(()=>{const a=__traffino,g=a.game;g.director=false;g.clearTraffic();g.triggerEvent('works',2);g.updateEvent(4);g.updateEvent(.1);const car=g.spawn(0,'car',0);car.s=car.route.entry-4;g.tick();a.ui.updateHUD();})()`);
         await wait('document.querySelector("#detour")&&!document.querySelector("#detour").hidden');await click('#detour');
         await wait('__traffino.game.lanes[0][0].route.exit!==2');
-        check('roadworks button gives the driver a detour while keeping the signal red',await evaluate('!__traffino.game.signals[0]&&!__traffino.game.lanes[0][0].committed'));
+        check('tapping a stranded car sets a detour without opening the road',await evaluate('!__traffino.game.signals[0]&&!__traffino.game.lanes[0][0].committed'));
       }
       await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await wait('document.querySelector(".results")');await click('[data-action="menu"]');}
     await click('[data-action="settings"]');await click('[data-action="reset"]');await click('[data-action="cancelConfirm"]');check('reset cancellation preserves progress',await evaluate('__traffino.progress.data.story[7]>0'));await click('[data-action="reset"]');await click('[data-action="confirmReset"]');check('confirmed reset',await evaluate('__traffino.progress.data.coins===0&&__traffino.progress.data.story.every(v=>v===0)'));

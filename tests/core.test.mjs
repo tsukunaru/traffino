@@ -194,4 +194,38 @@ test('rush hour can be completed at full configured traffic density',()=>{
   const g=new Simulation({mode:'rush',seed:1007});playBot(g);assert.equal(g.reason,'complete');assert.ok(g.stats.passed>35);assert.equal(g.stats.collisions,0);
 });
 
+test('baton hands off only after the crossing clears and a manual stop cancels it',()=>{
+  const g=isolated(),car=g.spawn(0,'bus',0);
+  g.command({type:'direct',direction:0});
+  while(!car.committed&&g.time<12)g.tick();
+  assert.ok(car.committed);
+  const direct={type:'direct',direction:1};
+  g.command(direct);g.command(direct);
+  assert.equal(g.pendingGreen,1);assert.ok(!g.signals.some(Boolean));
+  g.command({type:'stopAll'});assert.equal(g.pendingGreen,null);
+  g.command(direct);g.command({type:'toggle',direction:1});assert.equal(g.pendingGreen,null);
+  g.command(direct);
+  while(!g.signals[1]&&g.time<22)g.tick();
+  assert.ok(car.s-car.length/2>car.route.exitS+1.6);
+  assert.deepEqual(g.signals,[false,true,false,false]);
+  g.command(direct);assert.ok(g.signals[1]);
+  g.command({type:'close',direction:1});g.command({type:'close',direction:1});
+  assert.ok(!g.signals.some(Boolean));
+  g.waitingPeople[3]=1;g.command({type:'pedestrian',direction:3});
+  g.command(direct);run(g,1);assert.equal(g.pendingGreen,1);
+  run(g,9);assert.ok(g.signals[1]);
+});
 
+test('sweeping respects the first lesson and cannot toggle off a requested convoy',()=>{
+  const lesson=isolated({mode:'story',shift:0});
+  lesson.command({type:'direct',direction:2});assert.equal(lesson.tutorial,0);
+  lesson.command({type:'direct',direction:0});lesson.command({type:'close',direction:0});
+  assert.equal(lesson.tutorial,1);assert.ok(lesson.signals[0]);
+  const bridge=isolated({mode:'highway'});
+  for(const d of [0,0,2,2]){
+    bridge.command({type:'direct',direction:d});
+    assert.equal(bridge.pendingGreen,d);assert.equal(bridge.signals[2-d],false);
+  }
+  bridge.command({type:'close',direction:2});
+  assert.equal(bridge.pendingGreen,null);
+});

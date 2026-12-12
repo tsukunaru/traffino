@@ -15,6 +15,7 @@ export class CityView {
     this.postSkills=new Set([...career.learned,...career.certified]);
     this.postGrade=career.certified.length;
     this.host=host;this.map=map;this.scene=new THREE.Scene();this.streetTarget=new THREE.Vector3();
+    this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.06;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     this.canvas=this.renderer.domElement;host.append(this.canvas);this.camera=new THREE.OrthographicCamera(-40,40,30,-30,.1,200);
@@ -74,7 +75,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.cars=this.instances(fleet*58,'box');this.cabs=this.instances(fleet,'cab');
     // Cones and the recovery truck share the wheel batch; the school bell uses one hub.
     this.wheels=this.instances(fleet*4+25,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
-    this.lights=this.instances(fleet*13+40,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
+    this.lights=this.instances(fleet*13+88,'box',new THREE.MeshBasicMaterial({toneMapped:false}));this.lights.castShadow=false;
     this.figureStyles=[...residents.keys(),'worker'];
     this.residentModels=this.figureStyles.map(style=>figureParts(style));
     this.crowd=this.residentModels.map(parts=>Object.fromEntries(Object.entries(parts).map(([joint,geometry])=>{
@@ -196,17 +197,75 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
   resize() {this.dirty=true;const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;this.width=w;this.height=h;this.renderer.setSize(w,h);this.setProjection();}
   setProjection() {const a=this.width/this.height,span=Math.max(53,(this.map.extent*2+21)/a)/this.currentZoom;this.camera.left=-span*a/2;this.camera.right=span*a/2;this.camera.top=span/2;this.camera.bottom=-span/2;this.camera.updateProjectionMatrix();}
   project(x,z,y=0) {this.projected.set(x,y,z).project(this.camera);return {x:(this.projected.x*.5+.5)*this.width,y:(-.5*this.projected.y+.5)*this.height};}
-  roadAt(x,y,directions) {
+  streetAt(x,y,game,touch=false) {
+    const option=game.detourOption(),radius=touch?22:14;
+    const near=(p,r=radius)=>Math.hypot(p.x-x,p.y-y)<=r;
+    if(option&&near(this.project(option.car.x,option.car.z,1.1),Math.max(radius,this.width/(this.camera.right-this.camera.left)*1.5))){
+      return {type:'detour',direction:option.car.serial};
+    }
+    // Test the people and their zebra before the much larger road surface.
+    for(const d of game.directions)if(near(this.crossingPoint(d))&&(game.waitingPeople[d]||game.crossingOccupied(d)))return {type:'pedestrian',direction:d};
+    for(const d of game.directions)if(near(this.roadPoint(d),touch?22:17))return {type:'toggle',direction:d};
     this.roadRay.setFromCamera({x:2*x/this.width-1,y:1-2*y/this.height},this.camera);
     const hit=this.roadRay.ray.intersectPlane(this.roadPlane,this.projected);
     if(!hit)return;
-    return directions.find(d=>{
+    for(const d of game.directions){
       const lane=rotate(hit.x,hit.z,(4-d)%4);
-      return lane.x>=-this.map.width/2 && lane.x<=0 && lane.z>=-this.map.extent && lane.z<=-this.map.entry;
-    });
+      if(Math.abs(lane.z+this.map.entry+.8)<1.2&&Math.abs(lane.x)<5.5&&(game.waitingPeople[d]||game.crossingOccupied(d)))return {type:'pedestrian',direction:d};
+      if(Math.abs(lane.x)<=this.map.width/2+(touch?1.5:.4)&&lane.z>=-this.map.extent-1&&lane.z<=-this.map.entry)return {type:'toggle',direction:d};
+    }
+    if(Math.hypot(hit.x,hit.z)<this.map.entry*.84||near(this.project(0,0,.22)))return {type:'stopAll'};
   }
-  roadPoint(direction) {const p=rotate(-this.map.width/2-4.2,this.map.id==='highway'?-21:-13.5,direction);return this.project(p.x,p.z,.4);}
-  crossingPoint(direction) {const p=rotate(4.6,-this.map.entry-.8,direction);return this.project(p.x,p.z,.5);}
+  roadPoint(direction) {const p=rotate(-this.map.width/2-2.1,-this.map.entry-8.5,direction);return this.project(p.x,p.z,.4);}
+  crossingPoint(direction) {const p=rotate(-4.7,-this.map.entry-.8,direction);return this.project(p.x,p.z,1.7);}
+  sweep(start,dx,dy,directions){
+    const center=this.project(0,0),length=Math.hypot(dx,dy);
+    let best=.52,command;
+    // Follow the projected axis, including the perspective of the two-bank bridge.
+    for(const d of directions){
+      if(start?.type==='toggle'&&start.direction!==d)continue;
+      const axis=rotate(0,-10,d),p=this.project(axis.x,axis.z);
+      const x=p.x-center.x,y=p.y-center.y;
+      const dot=(x*dx+y*dy)/(Math.hypot(x,y)*length);
+      const score=start?.type==='toggle'?Math.abs(dot):dot;
+      if(score>best){
+        best=score;
+        command={type:start?.type==='toggle'&&dot>0?'close':'direct',direction:d};
+      }
+    }
+    return command;
+  }
+  guideTraffic(game){
+    const {entry,lane,width,extent}=this.map,aim=this.aim;
+    for(const d of game.directions){
+      const yaw=-d*Math.PI/2,focused=aim?.direction===d;
+      const paint=(x,z,w,l,color,angle=0)=>{
+        const p=rotate(x,z,d,this.paintPoint??={});
+        this.instance(this.lights,p.x,.255,p.z,w,.018,l,color,0,yaw+angle);
+      };
+      if(game.waitingPeople[d]){
+        const selected=focused&&aim.type==='pedestrian';
+        for(const offset of [-.67,.67])paint(0,-entry-.8+offset,width,selected?.18:.08,selected?0xffef99:0xffba57);
+      }
+      const pending=game.pendingGreen===d&&!game.signals[d],open=game.signals[d];
+      const preview=focused&&aim.type!=='pedestrian'&&aim.type!=='detour';
+      const closing=aim?.type==='stopAll'||aim?.type==='direct'&&!focused&&(open||pending)
+        ||preview&&(aim.type==='close'||aim.type==='toggle'&&(open||pending));
+      const guided=preview||!aim&&this.lesson===d;
+      const color=closing?0xff7656:guided?0xffe682:pending?0xffb543:open?0x71ffba:0xff7963;
+      const z=-entry-2;
+      paint(-lane,z,width/2-.28,closing||guided?.44:.25,color);
+      if(guided||open||pending||closing){
+        const length=extent-entry-3;
+        for(const edge of [-width/2+.18,-.21])paint(edge,z-length/2,guided?.17:.09,length,color);
+      }
+      if(closing)paint(-lane,z-1,width/2-.28,.32,color);
+      else if(guided||open){
+        const shift=this.reducedMotion?0:(game.time*3)%2;
+        for(const side of [-1,1])for(let n=0;n<2;n++)paint(-lane+side*.51,z-7.5-n*2+shift,1.35,.27,color,side*.66);
+      }
+    }
+  }
   burst(x,z,color=0xffd780,count=9) {if(this.qualityLevel==='low')count=Math.min(count,4);for(let i=0;i<count;i++){const p=this.effects[this.effectIndex++%this.effects.length],a=i*2.399+this.effectIndex;Object.assign(p,{x,z,y:.6,life:.7+i%3*.09,vx:Math.sin(a)*(1+i%3),vz:Math.cos(a)*(1+i%3),vy:1.6+i%3*.55,color,size:.12+i%3*.05});}}
   event(name,data={}) {
     const now=this.boundGame?.time??0;
@@ -381,8 +440,13 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       this.person(p.x,p.z,24+i,game.time,true,-d*Math.PI/2+(Math.cos(phase)<0?Math.PI:0));
     }
     for(const p of this.effects)if(p.life>0){p.life=Math.max(0,p.life-step);p.x+=p.vx*step;p.z+=p.vz*step;p.y+=p.vy*step;p.vy-=3.8*step;const size=p.size*Math.min(1,p.life*5);this.instance(this.particles,p.x,Math.max(.25,p.y),p.z,size,size,size,p.color);}
+    if(this.controlling)this.guideTraffic(game);
     for(const mesh of [this.chassis,this.cars,this.cabs,this.wheels,this.hubs,this.lights,...this.crowdBatches,this.beams,this.lightPools,this.fumes,this.particles]){if(!mesh.count)continue;mesh.instanceMatrix.needsUpdate=true;if(mesh.geometry.attributes.flex)mesh.geometry.attributes.flex.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
     if(this.debugMarkers)this.debugMarkers.visible=this.debugRoutes;for(const line of this.routeLines)line.visible=this.debugRoutes;if(this.showRoutes&&!this.debugRoutes&&!reviewing)for(const lane of game.lanes){const lead=lane.find(v=>v.active&&!v.committed);if(lead)this.routeLines[lead.route.id].visible=true;}
+    if(this.aim?.type==='detour'){
+      const option=game.detourOption();
+      if(option){this.routeLines[option.car.route.id].visible=false;this.routeLines[option.route.id].visible=true;}
+    }
     this.redSignal.emissiveIntensity=this.greenSignal.emissiveIntensity=.08+night*.82;
     this.signs.forEach(({red,green,line},d)=>{
       const open=game.signals[d];

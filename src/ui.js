@@ -1,6 +1,7 @@
 import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, timetableQuota, timetable } from './config.js';
 import { ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, insideWorkZone, bridgeHoldsQueue } from './highway.js';
 import { MUSIC } from './sound.js';
+import { medalGaps } from './systems.js';
 import { translator } from './i18n.js';
 // Row-major positions in the two painted 4 × 4 sheets.
 const art={
@@ -341,18 +342,73 @@ export class UI {
     }else return '';
     return `<section class="shift-review" aria-label="${t('miroReview')}">${rows}<div class="review-speech"><img src="./assets/miro-portrait.jpg" width="48" height="54" alt=""><div><strong>${t('miroName')}</strong><p>${line}</p></div></div></section>`;
   }
+  measure(key,value) {
+    const n=Math.round(value*1e9)/1e9;
+    const flow=key==='maxFlow';
+    const shown=n.toLocaleString(this.app.language,{maximumFractionDigits:2,roundingMode:flow?'floor':'ceil'});
+    return flow?'×'+shown:shown+' '+this.t('seconds');
+  }
+  medalAdvice(r) {
+    if(!r.medal||r.medal>=3||!r.job.startsWith('shift'))return '';
+    const t=this.t,gaps=medalGaps(r,Number(r.job.slice(5)),r.medal+1);
+    return `<section class="medal-advice"><strong>${icon('star')}${t(r.medal===1?'forSilver':'forGold')}</strong>
+      <ul>${gaps.map(({key,min,max})=>{
+        const format=n=>key==='maxFlow'||key==='averageWait'?this.measure(key,n):n;
+        return `<li>${t(key)} <b>${format(r[key])}</b> → ${min===undefined?'≤':'≥'} ${format(min??max)}</li>`;
+      }).join('')}</ul></section>`;
+  }
+  paySlip(r) {
+    const t=this.t;
+    if(!r.periods)return `<p class="settlement-note">${t('unpaid')}</p>`;
+    const rows=[
+      [t('earnedPay')+' · '+r.paidCars+' × '+r.rate,r.paidCars*r.rate],
+      [t('skill_dividend'),r.premium],[t('shiftBonus')+(r.periods>1?' × '+r.periods:''),r.completion],
+      [t('medalPay'),r.medalBonus],[t('contractFee'),r.fee],[t('skill_cleanPay'),r.clean],
+      [t('skill_volume'),r.plan],[t('perfectRiver'),r.perfect]
+    ];
+    return `<section class="pay-slip"><h3>${icon('coin')}${t('payTitle')} <small>№ ${r.number}</small></h3>
+      <dl>${rows.filter(([,value])=>value).map(([label,value])=>`<div><dt>${label}</dt><dd>◈ ${value}</dd></div>`).join('')}
+      <div><dt>${t('payTotal')}</dt><dd>◈ ${r.coins}</dd></div></dl></section>`;
+  }
+  journal() {
+    const t=this.t,{journal}=this.app.progress.data;
+    return `<section class="journal" id="career-journal" tabindex="-1"><h2>${icon('ledger')}${t('journal')}</h2>
+      <p class="muted">${t(journal.length?'journalHint':'emptyJournal')}</p>
+      ${journal.map((r,i)=>`<details><summary><span>№ ${r.number}</span><strong>${t(r.job)}</strong>
+        <span>${r.medal?'★'.repeat(r.medal):t(r.reason)}</span><b>+${r.coins} ◈</b></summary>
+        <div class="journal-page"><div><dl>${[['time',clock(r.time)],['vehicles',r.passed],['score',r.score],['previousScore',r.previousBest||'—']].map(([key,v])=>`<div><dt>${t(key)}</dt><dd>${v}</dd></div>`).join('')}</dl>
+          ${this.button(t('replayJob'),'replay',String(i),'',false,'play')}<small>${t('replayKit')}</small></div>
+        ${this.paySlip(r)}${this.medalAdvice(r)}</div></details>`).join('')}</section>`;
+  }
+  goalCard() {
+    const p=this.app.progress,t=this.t,plan=p.trainingPlan();
+    if(!plan)return '';
+    const {total,remaining,shortfall,next}=plan,goal=p.data.career.goal,coins=p.data.coins;
+    const hint=coins>=next.cost?t('availableNow'):t('shortForNext')+' '+(next.cost-coins)+' ◈';
+    return `<section class="goal-card" id="career-goal" tabindex="-1">${icon(goal)}
+      <div><small>${t('goalName')}</small><strong>${t('skill_'+goal)}</strong></div>
+      <div class="goal-track"><b>${shortfall?t('goalShort')+' '+shortfall+' ◈':t('goalReady')}</b>
+        <progress aria-label="${t('goalName')}" value="${total-shortfall}" max="${total}"></progress>
+        <small>${t('wallet')} · ${coins} ◈</small><small>${t('goalCost')} · ${remaining} ◈</small></div>
+      ${this.button(`<small>${t('nextTalent')} · ${next.cost} ◈</small>${t('skill_'+next.id)}<small>${hint}</small>`,this.app.screen==='results'?'shopSkill':'inspectSkill',next.id,'next-skill',false,next.id)}</section>`;
+  }
   results() {
     const a=this.app,g=a.game,t=this.t,s=g.stats,r=a.reward,ready=MISSIONS.filter(m=>!a.progress.data.session.claimed.includes(m.id)&&(a.progress.data.session.progress[m.stat]??0)>=a.progress.challengeTarget(m,'session')).length;
     const review=this.shiftReview();
     const actions=`<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t(review?'retryShift':'retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>`;
-    const firstChoices=r.periods&&!a.progress.grade&&!a.progress.data.career.learned.length?TRAINING.filter(s=>!s.requires.length&&a.progress.canLearn(s)):[];
-    const score=`<div class="result-best">${t('best')}: ${a.progress.data.best[g.mode]}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow','×'+s.maxFlow.toFixed(1)],['averageWait',s.averageWait.toFixed(1)+t('seconds')],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div>`;
-    return `<div class="panel-wrap"><section class="panel results">${icon(g.reason==='complete'?'trophy':g.reason==='quit'?'board':'beacon')}<span class="eyebrow">${t('results')} · ${t(g.mode==='story'?'shift'+g.shift:g.highway?(g.map.lift?'riverDuty':g.contract?'bridgeFreight':'bridgeDuty'):g.mode)}</span><h1>${t(g.reason)}</h1>${review}${r.medal?`<div class="result-medal medal-${r.medal}">★ <span>${t(['','bronze','silver','gold'][r.medal])}</span> ★</div>`:''}
-    ${review?'':score}${actions}
+    const firstChoices=r.periods&&!a.progress.data.career.goal&&!a.progress.grade&&!a.progress.data.career.learned.length?TRAINING.filter(s=>!s.requires.length&&a.progress.canLearn(s)):[];
+    const score=`<div class="result-best">${r.previousBest?t('previousScore')+' · '+r.previousBest:t('firstScore')}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow',this.measure('maxFlow',s.maxFlow)],['averageWait',this.measure('averageWait',s.averageWait)],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div>`;
+    const heading=`${icon(g.reason==='complete'?'trophy':g.reason==='quit'?'board':'beacon')}<div><span class="eyebrow">${t('results')} · ${t(r.job)}</span><h1>${t(g.reason)}</h1></div>
+      ${r.medal?`<div class="result-medal medal-${r.medal}">${'★'.repeat(r.medal)} <span>${t(['','bronze','silver','gold'][r.medal])}</span></div>`:''}`;
+    const pay=`<div class="payout">${this.paySlip(r)}
+      ${this.button(t('readyToEquip')+' · '+a.progress.data.coins+' ◈','progress','','',false,'ledger')}</div>`;
+    return `<div class="panel-wrap"><section class="panel results ${review?'':'paid-results'}">
+    ${review?heading+review+actions+pay+(r.periods?this.goalCard():''):`<div class="result-heading">${heading}</div><div class="result-body"><div>${score}</div>${pay}</div>${actions}${this.medalAdvice(r)}${this.goalCard()}`}
+    ${a.progress.promotionReady?this.button(t('promotionReady')+' · '+t('grade'+(a.progress.grade+1)),'careerSection','gradeReview','promotion-ready',false,'star'):''}
+    ${g.contract&&g.reason!=='goal'?`<p class="settlement-note">${this.objectives(g.contract,s)}</p>`:''}
     <div class="unlock-list">${a.progress.dirty?this.button(t('retrySave'),'retrySave'):''}${(a.unlocks??[]).map(text=>`<p>★ ${text}</p>`).join('')}</div>${ready?this.button(t('readyChallenges')+': '+ready,'challenges','','ready-reward',false,'star'):''}
-    <p class="settlement-note">${g.contract&&g.reason!=='goal'?this.objectives(g.contract,s)+' · ':''}${t(r.periods?'dutyPaid':'unpaid')}${r.periods?' · '+r.periods:''}</p><div class="pay-slip"><div><small>${t('earnedPay')}</small><b>◈ ${r.wages-r.premium}</b>${r.premium?`<small>${t('skill_dividend')} · + ${r.premium}</small>`:''}</div><div><small>${t('shiftBonus')}</small><b>◈ ${r.bonus}</b>${r.clean?`<small>${t('skill_cleanPay')} · +${r.clean}</small>`:''}${r.perfect?`<small>${t('perfectRiver')} · +${r.perfect}</small>`:''}${g.tightPlan?`<small>${t('skill_volume')} · +${r.plan}</small>`:''}${g.contract&&r.periods?`<small>${t('contractFee')} · ◈ ${g.contract.fee}</small>`:''}</div>${this.button(t('readyToEquip'),'progress','','',false,'ledger')}</div>
     <details><summary>${t('shiftFigures')}</summary>${review?score:''}<div class="stats-list">${['buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','longestWait','longestQueue','rushHours','eventsCompleted',...(g.circuit?['circuits']:[]),...(g.map.lift?['sailings','onSchedule']:g.highway?['northConvoy','southConvoy']:[])].map(k=>`<span>${t(k==='emergencyFailed'?'emergencyFailedStat':k)}<b>${Math.round(s[k])}</b></span>`).join('')}</div></details>
-    ${firstChoices.length?`<div class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><div><b>${t('miroName')}</b> ${t('firstKit')}<div class="button-row">${firstChoices.map(s=>this.button(t('skill_'+s.id)+' · '+s.cost+' ◈','shopSkill',s.id)).join('')}</div></div></div>`:a.progress.data.runs===1&&r.periods?`<p class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><span><b>${t('miroName')}</b> ${t('firstPurchase')}</span></p>`:''}${r.periods&&a.platform.rewardedAvailable?this.button(t(a.progress.data.adRewardRun===a.progress.data.runs?'claimed':'watchAd')+(a.progress.data.adRewardRun===a.progress.data.runs?'':' · +'+AD_COINS+' ◈'),'rewarded','','reward-ad',a.transitioning||a.progress.data.adRewardRun===a.progress.data.runs):''}${r.periods&&a.platform.rewardedAvailable?`<small class="ad-explanation">${t('adCosmetic')}</small>`:''}</section></div>`;
+    ${firstChoices.length?`<div class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><div><b>${t('miroName')}</b> ${t('firstKit')}<div class="button-row">${firstChoices.map(s=>this.button(t('skill_'+s.id)+' · '+s.cost+' ◈','shopSkill',s.id)).join('')}</div></div></div>`:a.progress.data.runs===1&&r.periods&&!a.progress.data.career.goal?`<p class="first-purchase"><img src="./assets/miro-portrait.jpg" width="40" height="40" alt=""><span><b>${t('miroName')}</b> ${t('firstPurchase')}</span></p>`:''}${r.periods&&a.platform.rewardedAvailable?this.button(t(a.progress.data.adRewardRun===a.progress.data.runs?'claimed':'watchAd')+(a.progress.data.adRewardRun===a.progress.data.runs?'':' · +'+AD_COINS+' ◈'),'rewarded','','reward-ad',a.transitioning||a.progress.data.adRewardRun===a.progress.data.runs):''}${r.periods&&a.platform.rewardedAvailable?`<small class="ad-explanation">${t('adCosmetic')}</small>`:''}</section></div>`;
   }
   collection() {
     const t=this.t,s=this.app.progress.data,previews=this.app.view.vehiclePreviews();return `<span class="eyebrow">${t('discovered')} ${Object.keys(s.collection).length}/${Object.keys(VEHICLES).length}</span><div class="collection-grid">${Object.entries(VEHICLES).map(([id,v])=>{const c=s.collection[id];return `<article class="collection-card ${!c?'undiscovered':''}"><div class="garage-bay"><img class="vehicle-preview" src="${previews[id]}" alt="${t(id)}" width="240" height="180">${c?'':icon('lock')}</div><small>${t(v.rarity)}</small><h3>${t(id)}</h3><p>${c?`${t('seen')}: ${c.seen} · ${t('passed')}: ${c.passed}`:t('unknown')}</p></article>`;}).join('')}</div>`;
@@ -369,9 +425,10 @@ export class UI {
       const selected=skills.find(skill=>skill.id===this.selectedSkills[root.id])??root;
       const node=skill=>{
         const owned=p.hasSkill(skill.id),locked=skill.requires.some(id=>!p.hasSkill(id));
-        return `<button id="skill-${skill.id}" class="talent-node ${owned?'owned':locked?'locked':''}" data-action="inspectSkill" data-value="${skill.id}" aria-pressed="${skill===selected}" aria-controls="detail-${root.id}">
+        return `<button id="skill-${skill.id}" class="talent-node ${owned?'owned':locked?'locked':''} ${term.goal===skill.id?'tracked':''}" data-action="inspectSkill" data-value="${skill.id}" aria-pressed="${skill===selected}" aria-controls="detail-${root.id}">
           ${icon(skill.id)}<span>${t('skill_'+skill.id)}</span><small>${owned?'✓ '+t('installed'):'◈ '+skill.cost}</small></button>`;
       };
+      const plan=p.trainingPlan(selected.id);
       const missing=selected.requires.filter(id=>!p.hasSkill(id)),owned=p.hasSkill(selected.id);
       const hint=missing.length?t('needSkill')+' · '+missing.map(id=>t('skill_'+id)).join(' + '):!owned&&p.data.coins<selected.cost?t('needCoins')+' ◈ '+(selected.cost-p.data.coins):'';
       const values={seconds:SERVICE.radioSeconds,coins:SERVICE.premium,wait:B.timelyWait,flow:SERVICE.premiumFlow,lead:SERVICE.warningLead,cut:SERVICE.crewSeconds,decay:SERVICE.flowRetention*100,accel:SERVICE.priorityAcceleration*100,bonus:SERVICE.cleanBonus,jam:SERVICE.jamSeconds,tow:SERVICE.towSeconds};
@@ -380,12 +437,14 @@ export class UI {
       return `<article class="skill-branch branch-${root.id}"><h2>${icon({board:'signal',ledger:'coin',survey:'crew'}[root.id])}${t({board:'branchBoard',ledger:'branchLedger',survey:'branchSurvey'}[root.id])}</h2>
         <div class="talent-map">${node(root)}<div class="talent-split">${skills.filter(skill=>skill.requires.length===1).map(node).join('')}</div>${node(skills.find(skill=>skill.requires.length===2))}</div>
         <div class="talent-detail" id="detail-${root.id}"><h3>${t('skill_'+selected.id)}</h3><p>${effect}</p>${hint?`<small>${hint}</small>`:''}
-        ${this.button(buy,'learn',selected.id,'skill-buy',!p.canLearn(selected))}</div></article>`;
+        ${missing.length?`<small>${t('goalCost')} · ${plan.remaining} ◈</small>`:''}
+        ${this.button(buy,'learn',selected.id,'skill-buy',!p.canLearn(selected))}
+        ${owned?'':this.button(t(term.goal===selected.id?'clearGoal':'pinGoal'),'pinTalent',selected.id,'pin-goal',p.readOnly,'star')}</div></article>`;
     }).join('');
     return `<div class="service-banner"><div><span class="dispatch-kicker">${t('serviceDesk')}</span><h2>${t('grade'+p.grade)}</h2>
       <div class="service-facts"><div><b>◈ ${p.payRate}</b><small>${t('payEach')}</small></div><div><b>${term.served}${target?` <em>/ ${target}</em>`:''}</b><small>${t('serviceCount')}</small></div></div></div>
       ${this.button(t('postTour'),'postView','','post-tour',false,'camera')}</div>
-      <div class="talent-title"><h2>${t('readyToEquip')}</h2><nav>${['gradeReview','district','shop'].map((key,i)=>this.button(t(key),'careerSection',key,'',false,['star','survey','progress'][i])).join('')}</nav></div><div class="skill-tree">${branches}</div><section class="review-card" id="career-gradeReview" tabindex="-1"><span class="dispatch-kicker">${t('gradeReview')}</span><h2>${t('grade'+(target?p.grade+1:p.grade))}</h2>
+      ${this.goalCard()}<div class="talent-title"><h2>${t('readyToEquip')}</h2><nav>${['journal','gradeReview','district','shop'].map((key,i)=>this.button(t(key),'careerSection',key,key==='gradeReview'&&p.promotionReady?'promotion-ready':'',false,['ledger','star','survey','progress'][i])).join('')}</nav></div><div class="skill-tree">${branches}</div><section class="review-card" id="career-gradeReview" tabindex="-1"><span class="dispatch-kicker">${t('gradeReview')}</span><h2>${t('grade'+(target?p.grade+1:p.grade))}</h2>
       <p>${t(target?'gradeInstruction':'finalGrade')}</p>${target?`<progress value="${term.served}" max="${target}" aria-label="${t('serviceCount')}"></progress>
       <div class="cert-options">${TRAINING.filter(skill=>!skill.requires.length&&!term.certified.includes(skill.id)).map(skill=>this.button(t('certify')+' · '+t('skill_'+skill.id),'review',skill.id,'',!p.canPromote(skill.id))).join('')}</div>`:''}</section>`;
   }
@@ -408,7 +467,7 @@ export class UI {
   }
   progress() {
     const a=this.app,s=a.progress.data,t=this.t,rank=a.progress.rank;
-    return `${this.station()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid">${INTERSECTIONS.map(m=>`<article><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p><div class="choice-grid cosmetics">${COSMETICS.map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
+    return `${this.station()}${this.journal()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid">${INTERSECTIONS.map(m=>`<article><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p><div class="choice-grid cosmetics">${COSMETICS.map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights','sailings'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
   }
   settings() {
     const t=this.t,s=this.app.progress.data.settings;return `<div class="settings-list">

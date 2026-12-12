@@ -129,7 +129,7 @@ class App {
     if(mode==='hardcore'&&!this.progress.data.story[7])return;
     if(mode==='story'&&(shift<0||shift>7||(shift>0&&!this.progress.data.story[shift-1])))return;
     this.runStart={rank:this.progress.rank,story:[...this.progress.data.story],collection:Object.keys(this.progress.data.collection),reputation:this.progress.data.reputation};this.unlocks=[];
-    this.progress.start();this.nextAutosave=5;this.shift=shift;this.isBest=false;this.oldBest=this.progress.data.best[mode];this.autoResume=false;
+    this.progress.start();this.nextAutosave=5;this.shift=shift;this.autoResume=false;
     this.game=new Simulation({mode,shift,map:retryFrom?.map??this.map(),seed:retryFrom?.seed??(job?job.seed+this.progress.data.contracts[mode]:undefined),skills:[...this.progress.data.career.certified,...this.progress.data.career.learned],incident:this.dispatchKind,tightPlan,emit:(name,data)=>this.event(name,data)});
     this.view.setMap(this.game.map);this.view.bind(this.game);this.view.baseAngle=0;this.view.zoom=1;this.input.clear();this.show('gameplay');
     if([...this.pause.reasons].some(r=>r!=='screen'))this.show('paused');
@@ -159,7 +159,7 @@ class App {
     if(name==='jamResolved'){this.ui?.toastText(this.ui.t('jamSaved')+' · '+this.ui.t(['north','east','south','west'][data.direction]));}
     if(name==='directionOpened'||name==='directionClosed')this.ui?.updateHUD();
     if(name==='ended') {
-      this.reward=this.progress.finish(this.game);this.isBest=this.game.stats.score>this.oldBest;
+      this.reward=this.progress.finish(this.game);this.isBest=this.reward.score>this.reward.previousBest;
       const s=this.progress.data,t=this.ui.t,start=this.runStart;
       this.unlocks=[];if(this.progress.rank>start.rank)this.unlocks.push(t('rankUp')+': '+t('rank'+this.progress.rank));
       for(const [i,key] of [[0,'endless'],[3,'rush'],[4,'nightRun'],[7,'hardcore']])if(!start.story[i]&&s.story[i])this.unlocks.push(t('unlocked')+': '+t(key));
@@ -216,12 +216,25 @@ class App {
     else if(name==='progress' && ['menu','results'].includes(this.screen)){this.progressBack=this.screen;this.show('progress');}
     else if(['story','collection','challenges'].includes(name)){if(name==='challenges')this.missionBack=this.screen;this.show(name);}
     else if(name==='shopSkill'&&this.screen==='results'){this.progressBack='results';this.show('progress');this.ui.inspectSkill(value);this.ui.root.querySelector('#skill-'+value)?.focus();}
+    else if(name==='replay'&&this.screen==='progress'){
+      const run=this.progress.replay(Number(value));
+      if(run){
+        this.dispatchKind=run.incident;
+        void this.afterAd(()=>this.start(run.mode,run.shift,run.tightPlan,run));
+      }
+    }
     else if(name==='inspectSkill' && this.screen==='progress')this.ui.inspectSkill(value);
+    else if(name==='pinTalent'&&this.screen==='progress'&&this.progress.pinTalent(value)){
+      this.ui.refreshPanel('#skill-'+value);
+      const target=this.progress.data.career.goal?'#career-goal':'#skill-'+value;
+      this.ui.root.querySelector(target)?.focus();
+    }
     else if(name==='learn' && this.screen==='progress' && this.progress.learn(value)){
       this.view.setMap(this.map(),this.progress.data.career);
       this.audio.event('unlock');this.ui.refreshPanel('#skill-'+value);this.ui.toastText(t('installed')+' · '+t('skill_'+value));
     }
-    else if(name==='careerSection' && this.screen==='progress'){
+    else if(name==='careerSection' && (this.screen==='progress'||(this.screen==='results'&&value==='gradeReview'))){
+      if(this.screen==='results'){this.progressBack='results';this.show('progress');}
       const section=document.getElementById('career-'+value);
       section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});
     }

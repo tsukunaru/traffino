@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Simulation } from '../src/simulation.js';
 import { makeRoutes, conflictMatrix, sample, overlaps } from '../src/routes.js';
 import { INTERSECTIONS, BALANCE as B, VEHICLES, STORY } from '../src/config.js';
-import { difficulty, flowAfter, passScore, medalFor, PauseState, InputCommands } from '../src/systems.js';
+import { difficulty, flowAfter, passScore, medalFor, medalGaps, PauseState, InputCommands } from '../src/systems.js';
 import { freshSave, parseSave, selectSave, Progress, SAVE_KEY } from '../src/progress.js';
 import { strings } from '../src/i18n.js';
 const run=(g,seconds)=>{for(let i=0;i<Math.round(seconds/B.step)&&g.running;i++)g.tick();};
@@ -228,4 +228,18 @@ test('sweeping respects the first lesson and cannot toggle off a requested convo
   }
   bridge.command({type:'close',direction:2});
   assert.equal(bridge.pendingGreen,null);
+});
+
+test('medal advice matches inclusive thresholds and names only failed requirements',()=>{
+  const level=STORY[0];
+  const stats={passed:level.goal,score:level.medals[1],maxFlow:level.flow[1],averageWait:level.wait[1],collisions:0,jams:0};
+  assert.equal(medalFor(stats,0),3);
+  assert.deepEqual(medalGaps(stats,0,3),[]);
+  assert.equal(medalFor({...stats,maxFlow:stats.maxFlow-Number.EPSILON},0),3);
+  for(const [key,delta] of Object.entries({averageWait:.001,maxFlow:-.001,score:-1,jams:1,collisions:1})){
+    const missed={...stats,[key]:stats[key]+delta};
+    assert.equal(medalFor(missed,0),2);
+    assert.deepEqual(medalGaps(missed,0,3).map(rule=>rule.key),[key]);
+  }
+  assert.deepEqual(medalGaps({...stats,collisions:2,jams:1},0,2),[{key:'collisions',max:1}]);
 });

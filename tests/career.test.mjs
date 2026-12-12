@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Progress, freshSave, parseSave, SAVE_KEY } from '../src/progress.js';
 import { Simulation } from '../src/simulation.js';
-import { BALANCE, SERVICE, CONTRACTS, HOIST_SECONDS } from '../src/config.js';
+import { BALANCE, SERVICE, CONTRACTS, HOIST_SECONDS, STORY, INTERSECTIONS } from '../src/config.js';
 import { playBot } from './bot.mjs';
 
 test('school patrol waits for the tail and credits the same pupils only at the door',()=>{
@@ -43,7 +43,11 @@ test('district timetables pay only signed contracts and keep the home district',
     const receipt=p.finish(g);
     assert.equal(receipt.bonus,BALANCE.completionCoins+job.fee);
     assert.equal(p.finish(g),receipt);assert.equal(p.data.coins,opening+receipt.coins);
-    assert.equal(parseSave(p.data).contracts[mode],1);
+    const saved=parseSave(p.data);
+    assert.equal(saved.contracts[mode],1);
+    assert.equal(saved.journal[0].fee,job.fee);
+    const replay=p.replay(0);
+    assert.deepEqual([replay.mode,replay.seed,replay.map.id],[mode,job.seed,job.district]);
     p.start();const failed=new Simulation({mode,director:false});failed.stats.passed=job.goal;failed.elapsed=job.duration;failed.tick();
     assert.equal(failed.reason,'goal');assert.equal(p.finish(failed).coins,0);assert.equal(p.data.contracts[mode],1);
   }
@@ -208,6 +212,9 @@ test('ongoing modes bank only closed full intervals that meet their own quota',(
     assert.equal(p.data.coins,20);
     g.stats.passed+=20;g.end('quit');
     assert.equal(p.finish(g).coins,20);assert.equal(p.data.career.served,16);
+    const [row]=parseSave(p.data).journal;
+    assert.equal(row.passed,51);assert.equal(row.paidCars,16);
+    assert.equal(row.completion,BALANCE.completionCoins);assert.equal(row.coins,20);
   }
 });
 
@@ -318,4 +325,107 @@ test('dispatch equipment changes deadlines and awards premiums only on qualifyin
   assert.equal(p.payRate, 3);
   assert.ok(p.hasSkill('ledger'));
   assert.equal(p.hasSkill('dividend'), false);
+});
+
+test('a pinned route pays nothing, counts the shared skill once and survives certification',()=>{
+  const p=new Progress();
+  p.data.coins=369;
+  assert.equal(p.pinTalent('missing'),false);
+  assert.equal(p.pinTalent('priority'),true);
+  assert.equal(p.data.coins,369);
+  p.data=parseSave(JSON.stringify(p.data));
+  assert.equal(p.trainingPlan().total,369);
+  assert.equal(p.trainingPlan().next.id,'board');
+  assert.equal(p.learn('board'),true);
+  assert.equal(p.trainingPlan().remaining,321);
+  assert.equal(p.trainingPlan().next.id,'rhythm');
+  assert.equal(p.learn('rhythm'),true);
+  assert.equal(p.trainingPlan().shortfall,0);
+  p.data.career.served=SERVICE.promotionTargets[0];
+  assert.ok(p.promote('board'));
+  assert.equal(p.trainingPlan().shortfall,321);
+  p.data.coins=321;
+  for(const id of ['rhythm','radio','priority'])assert.ok(p.learn(id));
+  assert.equal(p.data.coins,0);
+  assert.equal(p.trainingPlan(),null);
+  assert.equal(p.pinTalent('board'),false);
+  assert.equal(parseSave({...p.data,career:{...p.data.career,goal:'priority'}}).career.goal,undefined);
+  const unavailable=new Progress({storage:null});
+  assert.equal(unavailable.pinTalent('tow'),false);
+  assert.equal(unavailable.trainingPlan(),null);
+});
+
+test('each shift and bridge assignment retains its own record through autosaves and replays',()=>{
+  const p=new Progress();
+  const attempt=(job,score)=>{
+    p.start();
+    const g=new Simulation({...job,seed:1790000000123,director:false});
+    g.stats.score=score;
+    if(g.map.lift)g.stats.sailings=2;
+    p.sync(g.stats,g.mode);
+    g.end('quit');
+    const pay=p.finish(g);
+    assert.equal(p.finish(g),pay);
+    p.data=parseSave(JSON.stringify(p.data));
+    assert.equal(p.data.journal[0].number,p.data.runs);
+    assert.equal(p.data.journal[0].coins,0);
+    return pay.previousBest;
+  };
+  p.data.best.story=5000;
+  assert.equal(attempt({mode:'story',shift:0},120),0);
+  assert.equal(attempt({mode:'story',shift:1},300),0);
+  assert.equal(attempt({mode:'story',shift:0},180),120);
+  assert.equal(p.data.best.story,5000);
+  assert.equal(p.data.best.shift0,180);
+  for(const incident of ['repair','crash','freight','river']){
+    p.data.career.certified=['board'];
+    assert.equal(attempt({mode:'highway',incident},420),0);
+    const replay=p.replay(0);
+    assert.equal(replay.incident,incident);
+    assert.equal(replay.seed,1790000000123);
+    assert.equal(attempt(replay,350),420);
+  }
+  assert.equal(p.data.totals.sailings,4);
+  for(let i=0;i<5;i++)attempt({mode:'rush'},i);
+  assert.equal(p.data.journal.length,12);
+  assert.equal(p.data.journal.at(-1).number,p.data.runs-11);
+  const row=p.data.journal[0];
+  p.data.journal=[null,{...row,job:'constructor'},{...row,reason:'<invalid>'},{...row,seed:'NaN'},row];
+  assert.deepEqual(parseSave(p.data).journal,[row]);
+  assert.equal(p.replay(9),null);
+});
+
+test('the filed pay slip adds up and stays at the shift rate after buying a raise',()=>{
+  const p=new Progress(),g=new Simulation({mode:'story'});
+  p.data.coins=48;p.start();playBot(g);
+  const receipt=p.finish(g);
+  assert.equal(receipt.medalBonus,receipt.medal*SERVICE.medalCoins);
+  assert.ok(p.learn('ledger'));
+  const [row]=parseSave(p.data).journal;
+  assert.equal(row.rate,p.payRate-1);
+  assert.equal(row.paidCars,g.stats.passed);
+  assert.equal(row.coins,row.rate*row.paidCars+row.completion+row.medalBonus);
+  assert.equal(p.data.coins,row.coins);
+  p.start();const repeat=new Simulation(p.replay(0));playBot(repeat);
+  assert.equal(p.finish(repeat).medalBonus,0);
+});
+
+test('reloading a journal entry reproduces the opening traffic in every assignment',()=>{
+  const p=new Progress(),skills=['board'];
+  p.data.reputation=1000;p.data.story.fill(3);p.data.career.certified=skills;
+  const jobs=[
+    ...STORY.map((_,shift)=>({mode:'story',shift})),
+    ...[...Object.keys(CONTRACTS),'endless','hardcore','rush'].map(mode=>({mode})),
+    ...['repair','crash','freight','river'].map(incident=>({mode:'highway',incident}))
+  ];
+  const opening=g=>{
+    for(let i=0;i<600;i++)g.tick();
+    return [g.map,g.highway,g.stats,g.vehicles.filter(v=>v.active).map(v=>[v.direction,v.turn,v.s])];
+  };
+  for(const job of jobs){
+    const game=new Simulation({...job,map:INTERSECTIONS[1],seed:1790000000123,skills});
+    p.start();const initial=opening(game);
+    game.end('quit');p.finish(game);p.data=parseSave(JSON.stringify(p.data));
+    assert.deepEqual(opening(new Simulation({...p.replay(0),skills})),initial);
+  }
 });

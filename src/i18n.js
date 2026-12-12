@@ -314,5 +314,23 @@ Object.assign(strings.en,{
   twoGreens:'Both lanes available',twoGreensHint:'Open both approaches · W and S',ferryMissed:'Ferry trip missed',ferryPassed:'Ferry through',
   coach_sailings:'Answer each call within 15 seconds. Tap the ferry under the arrow. The bridge will wait for the last vehicle.'
 });
+Object.assign(strings.ru,{
+  promotionReady:'Доступно повышение',forSilver:'До серебра',forGold:'До золота',
+  replayJob:'Повторить смену',replayKit:'С текущими талантами',firstScore:'Первый результат',
+  journal:'Журнал смен',emptyJournal:'Здесь появятся итоги следующих смен и расчёт каждой выплаты.',
+  journalHint:'Последние 12 смен. Открой запись, чтобы посмотреть расчёт.',payTotal:'Выплачено',medalPay:'За новую медаль',
+  payTitle:'Расчётный лист',wallet:'На счету',goalName:'Коплю на талант',pinGoal:'Выбрать целью',clearGoal:'Снять цель',
+  goalCost:'С учётом требований',goalShort:'Осталось накопить',goalReady:'Хватает на все покупки',
+  nextTalent:'Следующий талант',availableNow:'Можно купить',shortForNext:'Не хватает',previousScore:'Прошлый рекорд'
+});
+Object.assign(strings.en,{
+  promotionReady:'Promotion available',forSilver:'For silver',forGold:'For gold',
+  replayJob:'Replay shift',replayKit:'With your current talents',firstScore:'First result',
+  journal:'Shift log',emptyJournal:'Your next shifts and their pay breakdowns will appear here.',
+  journalHint:'Your last 12 shifts. Open an entry to see your pay breakdown.',payTotal:'Paid out',medalPay:'Medal upgrade',
+  payTitle:'Pay slip',wallet:'Balance',goalName:'Saving for',pinGoal:'Set as goal',clearGoal:'Clear goal',
+  goalCost:'With prerequisites',goalShort:'Still to save',goalReady:'All purchases covered',
+  nextTalent:'Next talent',availableNow:'Ready to buy',shortForNext:'Still needed',previousScore:'Previous best'
+});
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}
 

@@ -1,13 +1,27 @@
-import { VEHICLES, MISSIONS, COSMETICS, BALANCE as B, RANKS, INTERSECTIONS, AD_COINS, TRAINING, SERVICE, CONTRACTS, timetableQuota } from './config.js';
+import { STORY, VEHICLES, MISSIONS, COSMETICS, BALANCE as B, RANKS, INTERSECTIONS, AD_COINS, TRAINING, SERVICE, CONTRACTS, timetableQuota } from './config.js';
 import { clamp, medalFor } from './systems.js';
 export const SAVE_KEY='traffino.save.v2';
 const SAVE_VERSION = 6;
 export function futureSave(raw) {try{return (typeof raw==='string'?JSON.parse(raw):raw)?.version>SAVE_VERSION;}catch{return false;}}
 const integer=(v, max=1e12)=>Number.isFinite(v)?clamp(Math.floor(v),0,max):0;
 const statistic=v=>Number.isFinite(v)?clamp(v,0,1e12):0;
+const bridgeJobs={repair:'roadRepair',crash:'roadCrash',freight:'bridgeFreight',river:'riverDuty'};
+const jobs=[...STORY.map((_,i)=>'shift'+i),...Object.values(bridgeJobs),'endless','rush','hardcore',...Object.keys(CONTRACTS)];
+const journalLimit=12;
+function readJournal(rows) {
+  if(!Array.isArray(rows))return [];
+  const valid=rows.slice(0,journalLimit).filter(r=>jobs.includes(r?.job)&&Number.isSafeInteger(r.seed)&&integer(r.number)>0&&['complete','goal','jam','collision','pedestrian','quit'].includes(r.reason));
+  return valid.map(r=>{
+    const row={job:r.job,reason:r.reason,medal:integer(r.medal,3),seed:r.seed,tightPlan:r.tightPlan===true,
+      district:INTERSECTIONS.find(m=>m.id===r.district)?.id};
+    for(const k of ['averageWait','maxFlow'])row[k]=statistic(r[k]);
+    for(const k of ['collisions','jams','number','score','passed','time','previousBest','rate','paidCars','periods','coins','premium','clean','plan','perfect','fee','completion','medalBonus'])row[k]=integer(r[k]);
+    return row;
+  });
+}
 export function freshSave() {
   const contracts=Object.fromEntries(Object.keys(CONTRACTS).map(id=>[id,0]));
-  return {version:SAVE_VERSION,contracts,career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},best:{endless:0,rush:0,hardcore:0,highway:0,story:0,...contracts},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,traffic:.7,dispatchVolume:.7,language:'',shake:true,haptics:false,quality:'medium',pedKey:'Shift'},runs:0,adRewardRun:0};
+  return {version:SAVE_VERSION,contracts,career:{ served:0, learned:[], certified:[] },updatedAt:0,revision:0,reputation:0,coins:0,story:Array(8).fill(0),collection:{},journal:[],best:{highway:0,story:0,...Object.fromEntries(jobs.map(id=>[id,0]))},totals:{},missions:{},daily:{date:'',progress:{},claimed:[]},session:{progress:{},claimed:[]},cosmetics:['classic'],selectedCosmetic:'classic',map:'garden',settings:{master:.65,music:.35,sfx:.7,traffic:.7,dispatchVolume:.7,language:'',shake:true,haptics:false,quality:'medium',pedKey:'Shift'},runs:0,adRewardRun:0};
 }
 export function parseSave(raw) {
   try {
@@ -18,8 +32,9 @@ export function parseSave(raw) {
     s.updatedAt=integer(x.updatedAt,Number.MAX_SAFE_INTEGER);
     for(const k of ['revision','reputation','coins','runs','adRewardRun'])s[k]=integer(x[k]);
     s.story=s.story.map((_,i)=>clamp(integer(x.story?.[i]),0,3));
+    s.journal=readJournal(x.journal);
     for(const k of Object.keys(s.best))s.best[k]=integer(x.best?.[k]);
-    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo'])s.totals[k]=statistic(x.totals?.[k]);
+    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo','sailings'])s.totals[k]=statistic(x.totals?.[k]);
     for(const id of Object.keys(CONTRACTS))s.contracts[id]=integer(x.contracts?.[id]);
     const career = s.career;
     career.served = integer(x.version < 3 ? s.totals.passed : x.career?.served);
@@ -33,6 +48,8 @@ export function parseSave(raw) {
         }
       }
     }
+    const goal=x.career?.goal;
+    if(TRAINING.some(skill=>skill.id===goal)&&!career.learned.includes(goal)&&!career.certified.includes(goal))career.goal=goal;
     for(const id of Object.keys(VEHICLES))if(x.collection?.[id])s.collection[id]={seen:integer(x.collection[id].seen),passed:integer(x.collection[id].passed)};
     for(const m of MISSIONS)s.missions[m.id]=x.missions?.[m.id]===true;
     s.cosmetics=COSMETICS.filter(c=>c.id==='classic'||x.cosmetics?.includes?.(c.id)).map(c=>c.id);
@@ -97,10 +114,10 @@ export class Progress {
   }
   resetPayroll() {
     this.lastDuty = 0;
-    this.payroll = { wages:0, premium:0, clean:0, plan:0, bonus:0, coins:0, periods:0 };
+    this.payroll = { paidCars:0, completion:0, wages:0, premium:0, clean:0, plan:0, bonus:0, coins:0, periods:0 };
     this.finishedReward = null;
   }
-  start() {this.last={};this.resetPayroll();this.data.session={progress:{},claimed:[]};this.rollDaily();this.save();}
+  start() {this.previousBest={...this.data.best};this.last={};this.resetPayroll();this.data.session={progress:{},claimed:[]};this.rollDaily();this.save();}
   seen(v) {const c=this.data.collection[v.kind]??={seen:0,passed:0};c.seen++;}
   passed(v) {const c=this.data.collection[v.kind]??={seen:1,passed:0};c.passed++;}
   sync(stats,mode,persist=true) {
@@ -127,6 +144,8 @@ export class Progress {
     if (!qualified) return 0;
     if (this.hasSkill('cleanPay') && record.collisions===0){bonus+=SERVICE.cleanBonus;this.payroll.clean+=SERVICE.cleanBonus;}
     const wages = this.wages(record), total = wages + bonus;
+    this.payroll.paidCars += record.passed;
+    this.payroll.completion += B.completionCoins;
     this.payroll.wages += wages;
     this.payroll.premium += wages - record.passed * this.payRate;
     this.payroll.bonus += bonus;
@@ -143,7 +162,11 @@ export class Progress {
   }
   finish(game) {
     if (this.finishedReward) return this.finishedReward;
+    const job=game.mode==='story'?'shift'+game.shift:game.highway?
+      bridgeJobs[game.map.lift?'river':game.contract?'freight':game.highway.kind]:game.mode;
+    const previousBest=(this.previousBest??this.data.best)[job];
     this.sync(game.stats,game.mode,false);
+    this.data.best[job]=Math.max(previousBest,game.stats.score,this.data.best[job]);
     this.data.runs++;
     let medal=0, bonus=B.completionCoins;
     if(game.reason==='complete') {
@@ -151,10 +174,12 @@ export class Progress {
       if(game.mode==='story') {
         medal=medalFor(game.stats,game.shift);
         const previous=this.data.story[game.shift];
-        bonus+=Math.max(0,medal-previous)*SERVICE.medalCoins;
+        this.payroll.medalBonus=Math.max(0,medal-previous)*SERVICE.medalCoins;
+        bonus+=this.payroll.medalBonus;
         this.data.story[game.shift]=Math.max(previous,medal);
       }
       if(game.contract){
+        this.payroll.fee=game.contract.fee;
         bonus+=game.contract.fee;if(Object.hasOwn(this.data.contracts,game.mode))this.data.contracts[game.mode]++;
         if(game.contract.perfect&&game.stats.sailings===game.contract.calls.length&&game.stats.onSchedule===game.orders.length){
           this.payroll.perfect=game.contract.perfect;bonus+=game.contract.perfect;
@@ -165,9 +190,25 @@ export class Progress {
       }
       this.settle(game.dutyRecord(), bonus, true);
     }
-    this.finishedReward = { ...this.payroll, medal, reputation:game.stats.passed*B.reputationPerCar+game.stats.emergencyPassed*B.emergencyReputation+(game.reason==='complete'?25:0) };
+    this.finishedReward = { ...this.payroll, medal, job, previousBest, number:this.data.runs, reason:game.reason,
+      seed:game.seed, district:game.highway?undefined:game.map.id, tightPlan:game.tightPlan,
+      collisions:game.stats.collisions, jams:game.stats.jams, averageWait:game.stats.averageWait, maxFlow:game.stats.maxFlow,
+      rate:this.payRate, score:game.stats.score, passed:game.stats.passed, time:Math.floor(game.stats.playTime),
+      reputation:game.stats.passed*B.reputationPerCar+game.stats.emergencyPassed*B.emergencyReputation+(game.reason==='complete'?25:0) };
+    this.data.journal.unshift(...readJournal([this.finishedReward]));
+    this.data.journal.splice(journalLimit);
     this.save();
     return this.finishedReward;
+  }
+  replay(index) {
+    const row=this.data.journal[index];
+    if(!row||!jobs.includes(row.job))return null;
+    const incident=Object.keys(bridgeJobs).find(k=>bridgeJobs[k]===row.job);
+    if(incident==='freight'&&!this.grade)return null;
+    const mode=incident?'highway':row.job.startsWith('shift')?'story':row.job;
+    const shift=mode==='story'?Number(row.job.slice(5)):0;
+    const map=INTERSECTIONS.find(m=>m.id===row.district&&m.unlock<=this.data.reputation);
+    return {mode,shift,incident,map,seed:row.seed,tightPlan:row.tightPlan};
   }
   claim(id,scope='all') {
     this.rollDaily();const m=MISSIONS.find(m=>m.id===id);if(!m)return false;
@@ -203,11 +244,33 @@ export class Progress {
     return Boolean(skill) && !this.readOnly && !this.hasSkill(skill.id) && this.data.coins >= skill.cost
       && skill.requires.every(id=>this.hasSkill(id));
   }
+  trainingPlan(id=this.data.career.goal) {
+    if(!TRAINING.some(s=>s.id===id)||this.hasSkill(id))return null;
+    // TRAINING is ordered prerequisites first, just as in parseSave.
+    const needed=new Set([id]);
+    for(const skill of [...TRAINING].reverse()){
+      if(needed.has(skill.id))for(const key of skill.requires)needed.add(key);
+    }
+    const steps=TRAINING.filter(s=>needed.has(s.id));
+    const missing=steps.filter(s=>!this.hasSkill(s.id));
+    const next=missing.filter(s=>s.requires.every(key=>this.hasSkill(key))).sort((a,b)=>a.cost-b.cost)[0];
+    const remaining=missing.reduce((sum,s)=>sum+s.cost,0);
+    const total=steps.reduce((sum,s)=>sum+s.cost,0);
+    return {total,next,remaining,shortfall:Math.max(0,remaining-this.data.coins)};
+  }
+  pinTalent(id) {
+    if(!this.trainingPlan(id))return false;
+    return this.purchase(({career})=>{
+      if(career.goal===id)delete career.goal;
+      else career.goal=id;
+    });
+  }
   learn(id) {
     const skill = TRAINING.find(item => item.id === id);
     if (!this.canLearn(skill)) return false;
-    return this.purchase(data=>{data.coins-=skill.cost;data.career.learned.push(id);});
+    return this.purchase(data=>{data.coins-=skill.cost;data.career.learned.push(id);if(data.career.goal===id)delete data.career.goal;});
   }
+  get promotionReady() {return TRAINING.some(s=>!s.requires.length&&this.canPromote(s.id));}
   canPromote(root) {
     const { served, certified } = this.data.career;
     const qualified=TRAINING.some(skill=>skill.branch===root && skill.requires.includes(root) && this.hasSkill(skill.id));

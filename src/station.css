@@ -106,9 +106,6 @@
 .promotion-terms {margin:12px 0 10px}.promotion-terms>div {display:flex;justify-content:space-between;gap:15px;padding:8px 0;border-bottom:1px dashed #b8aa87}
 .promotion-terms dt,.promotion-terms dd {font-size:14px;text-align:left;margin:0}.promotion-terms dd {text-align:right;font-weight:900;color:#2f594b}
 .confirm-overlay section {max-height:94%;overflow:auto}.confirm-overlay h2 {margin:0;color:#2c453c}
-.pay-slip {display:flex;align-items:center;gap:18px;flex-wrap:wrap;text-align:left;background:#f4e8c8;border-block:1px dashed #a99576;margin:13px 0;padding:10px 13px}
-.pay-slip>div {display:grid}.pay-slip small {font-size:12px;font-weight:750;color:#5d604e}.pay-slip b {color:#375041;font-size:18px}
-.pay-slip button {margin-left:auto;color:#fff5d9;background:#395e51;border:1px solid #375749;min-height:38px}
 .first-purchase {display:flex;align-items:center;gap:10px;text-align:left;font-size:14px;color:#3b463b;font-weight:670}
 .first-purchase img {object-fit:cover;border-radius:7px}.first-purchase b {color:#305648}
 .post-label {position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:20px;align-items:center;justify-content:space-between;
@@ -149,7 +146,6 @@
   .letter-copy {padding:16px 19px 20px;border-top-width:3px}.letter-copy h1 {margin:7px 0 10px}
   .brief p.mentor-speech {margin:0 0 11px;font-size:16px}.assignment {padding:9px 0 12px;font-size:13px}
   .skill-tree {grid-template-columns:1fr}.service-banner {display:grid;gap:15px}.post-tour {justify-self:start}
-  .pay-slip {gap:10px}.pay-slip button {margin-left:0}
   .mentor-thumb {width:39px;height:48px}.radio-copy strong {font-size:14px}.mentor-note .radio-copy p {font-size:12px}
   .post-label {gap:10px;padding:9px}.post-label button {font-size:12px}
 }
@@ -352,7 +348,7 @@
 .pause-card .text-button{color:#913c2f}
 .confirm-overlay section>h2{text-align:center}
 .confirm-overlay .button-row{flex-wrap:wrap}
-.results .pay-slip{border-radius:11px;border:1px solid #b68b49;background:#ffe5a7;box-shadow:0 2px #b58a4c}
+.pay-slip{border-radius:11px;border:1px solid #b68b49;background:#ffe5a7;box-shadow:0 2px #b58a4c}
 .results .result-grid{gap:7px}
 .results .result-grid>div{padding:9px 3px;gap:2px}
 .results .result-grid strong{color:#214f45;font-weight:900}
@@ -368,9 +364,7 @@
   .results .result-grid strong{font-size:17px}
 }
 .results .button-row{row-gap:12px;margin-bottom:16px}
-.results .pay-slip button:hover:not(:disabled){background:#286857}
 .results .settlement-note{font-size:14px;line-height:1.35}
-.results .pay-slip button{gap:7px}
 @media(min-width:640px) and (max-height:800px){
   .panel-wrap .results{padding:16px 26px}
   .results>.art-icon{width:50px;height:50px;margin-bottom:3px}
@@ -480,4 +474,91 @@
 @media(max-height:500px) and (orientation:landscape){
   .in-game #event-banner,.in-game #emergency-banner{font-size:10px;padding:5px 8px;max-width:36%}
   .in-game #emergency-banner{top:calc(3% + 53px)}
+}
+
+/* The same paper slip is filed in the log after every shift. */
+.panel-wrap .paid-results{width:min(880px,100%);max-width:880px;padding:22px 26px}
+.result-heading,.goal-card{display:flex;align-items:center;text-align:left;gap:14px;line-height:1.2}
+.result-heading{padding:0 6px 12px;border-bottom:1px dashed #bb9761}
+.result-heading>.art-icon{width:60px;height:60px;filter:drop-shadow(0 3px 1px #83572540)}
+.panel-wrap .result-heading h1{font-size:clamp(23px,3vw,34px);margin:3px 0 0}
+.result-heading .eyebrow{letter-spacing:1px;font-size:12px}
+.results .result-heading .result-medal{margin:0 0 0 auto;white-space:nowrap;letter-spacing:1px}
+.result-heading .result-medal span{display:block;margin:4px 0 0;text-align:center}
+.result-body,.journal-page{display:grid;grid-template-columns:1.1fr 1fr;gap:22px;align-items:center;padding-top:12px}
+.result-body .result-grid>div{background:#fffae9;border-color:#dbc49c}
+.payout{display:grid;gap:10px;justify-items:stretch}
+.payout>button{gap:8px;min-height:40px;color:#fff4ce;background:#255947;border-color:#254535;box-shadow:0 3px #183e35}
+.payout>button:hover:not(:disabled){background:#317363}
+.results:has(.shift-review) .payout{justify-items:center}
+.pay-slip{text-align:left;padding:10px 16px;font-variant-numeric:tabular-nums}
+.pay-slip h3,.journal h2{display:flex;align-items:center;gap:8px;margin:0;color:#563819;font-size:17px}
+.pay-slip h3 small{margin-left:auto;font-size:13px;color:#79512b}
+.pay-slip .art-icon,.journal .art-icon{width:30px;height:30px}
+.pay-slip dl,.journal-page dl{margin:6px 0 0;text-align:left;color:#5a4328;font-size:14px;font-weight:720}
+.pay-slip dl>div,.journal-page dl>div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.pay-slip dd,.journal-page dd{margin:0;font-weight:900;white-space:nowrap}
+.pay-slip dl>div:last-child{border-top:1px dashed #a77940;padding-top:6px;margin-top:6px;color:#174e3d;font-size:18px;font-weight:900}
+.paid-results>.button-row{margin-top:16px}
+.paid-results>.goal-card{margin-bottom:14px}
+.paid-results>details{margin-top:12px}
+.journal{margin:20px 0 28px}
+.journal h2{font-size:24px;color:#214c43}
+.journal .muted{margin:6px 0 14px;font-size:14px}
+.journal details{margin:6px 0;border-radius:10px;border:1px solid #caae7b;background:#fffae9;overflow:hidden}
+.journal summary{cursor:pointer;display:grid;grid-template-columns:auto 56px 1fr auto 70px;gap:10px;align-items:center;min-height:48px;padding:7px 15px;color:#214c43;font-size:15px}
+.journal summary::before{content:'▸';color:#8e5c25}
+.journal details[open] summary::before{content:'▾'}
+.journal summary:hover,.journal details[open] summary{background:#f3e5bf}
+.journal summary:focus-visible{outline-offset:-3px}
+.journal summary span{color:#80501f;font-size:13px;font-weight:800}
+.journal summary b{text-align:right}
+.journal-page{grid-template-columns:1fr 1.4fr;padding:12px 20px 16px}
+.panel .promotion-ready{color:#204a3b;background:#ffdc88;border-color:#976521}
+.results .promotion-ready{margin:8px 0}
+.medal-advice{margin-bottom:12px;display:flex;align-items:center;gap:7px 14px;flex-wrap:wrap;text-align:left;background:#f5e8c7;color:#604628;border:1px dashed #bb9761;padding:8px 12px;border-radius:10px;font-size:14px}
+.medal-advice strong{display:flex;gap:6px;align-items:center}
+.medal-advice .art-icon{width:24px;height:24px}
+.medal-advice ul{display:flex;flex-wrap:wrap;list-style:none;padding:0;margin:0;gap:6px 16px;font-weight:700}
+.medal-advice b{color:#8f3921}
+.journal-page .medal-advice{grid-column:1/-1}
+.journal-page button{font-size:14px;min-height:36px;margin:12px 0 7px;gap:8px}
+.journal-page small{display:block;color:#715535;font-weight:720}
+.talent-detail .pin-goal{padding:4px 9px;min-height:32px;font-size:12px;gap:6px;margin-top:3px}
+.pin-goal .art-icon{width:19px;height:19px}
+.talent-node.tracked{background:#ffe5a7;border-color:#995720;border-style:solid}
+.goal-card{margin-top:15px;padding:11px 14px;border:1px solid #123b33;border-radius:13px;color:#fff6d8;
+ background:linear-gradient(105deg,#143f39,#255f50e8),url('assets/ui-map.webp') center/cover}
+.goal-card>.art-icon{width:48px;height:48px}
+.goal-card strong,.goal-card small,.goal-track b{display:block}
+.goal-card strong{font-size:18px}
+.goal-card small{font-size:12px;color:#ffdfa9;font-weight:750}
+.goal-track{flex:1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:0 10px}
+.goal-track progress{width:100%;height:8px;margin:2px 0;accent-color:#ffc051}
+.goal-card .next-skill{font-size:15px;line-height:1.25;padding:6px 12px;text-align:left;background:#ffe4a0;border-color:#d6a64e;color:#22463a;gap:10px}
+.goal-card .next-skill small{color:#644323}
+.next-skill .art-icon{width:32px;height:32px}
+@media(max-width:820px){
+  .goal-card{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px}
+  .goal-track{grid-row:2;grid-column:1/-1;padding:0}
+  .goal-card>.art-icon{width:38px;height:38px}
+  .result-body{gap:10px}
+}
+@media(max-width:680px){
+  .result-body,.journal-page{grid-template-columns:1fr}
+  .paid-results>.button-row{gap:9px}
+  .paid-results>.button-row button{font-size:14px;padding:8px 11px;min-height:42px}
+  .panel-wrap .paid-results{padding:14px 12px}
+  .result-heading{gap:9px;flex-wrap:wrap;justify-content:center;text-align:center}
+  .result-heading>.art-icon{width:42px;height:42px}
+  .results .result-heading .result-medal{margin:0 auto;font-size:16px}
+  .result-heading .result-medal span{display:inline}
+  .journal summary{grid-template-columns:auto auto 1fr auto;gap:4px 9px;padding:8px}
+  .journal summary span:last-of-type{grid-row:2;grid-column:3/5}
+  .journal-page{gap:6px;padding:6px 9px 12px}
+}
+@media(max-width:550px){
+  .goal-card{grid-template-columns:auto 1fr}
+  .goal-card .next-skill{grid-column:1/-1;margin-bottom:3px}
+  .goal-track b{width:100%}
 }

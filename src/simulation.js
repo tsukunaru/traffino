@@ -1,4 +1,4 @@
-import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, SCHOOL_PATH, HOIST_SECONDS, timetable } from './config.js';
+import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, TRAM, SCHOOL_PATH, HOIST_SECONDS, timetable } from './config.js';
 import { makeRoutes, conflictMatrix, sample, overlaps, rotate } from './routes.js';
 import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from './systems.js';
 
@@ -43,6 +43,11 @@ export class Simulation {
     this.stats={score:0,playTime:0,day:1,passed:0,cars:0,buses:0,emergencyPassed:0,emergencyFailed:0,pedestrians:0,collisions:0,jams:0,maxFlow:1,averageWait:0,totalWait:0,longestWait:0,longestQueue:0,rushHours:0,eventsCompleted:0,nights:0,cleanShifts:0};
     this.level=mode==='story'?STORY[shift]:mode==='highway'?(this.contract??ROAD_DUTY):this.contract; this.duration=this.level?.duration??(mode==='rush'?B.rushDuration:Infinity);
     if(this.level?.objectives?.some(o=>o.stat==='pedestrians'))this.waitingPeople[1]=3;
+    if(mode==='tramRun'){
+      const terminal=map.extent-TRAM.length/2-.35;
+      this.tram={phase:'idle',trip:0,direction:0,terminal,x:0,z:-terminal,speed:0};
+      this.stats.alongside=0;
+    }
     if(mode==='schoolRun'){this.waitingPeople[0]=3;this.stats.pupils=0;}
     if(mode==='dockRun'){this.stats.gullCargo=0;this.stats.waveCargo=0;this.craneFreeAt=0;}
     // Rush Hour rewards clearing every approach between collisions.
@@ -69,16 +74,26 @@ export class Simulation {
   }
 
   get pendingGreen(){return this.highway?.requested??this.handoff;}
-  greenQueued(d){return this.highway?.resume?.[d]??(this.pendingGreen===d&&!this.signals[d]);}
+  greenQueued(d){
+    if(this.tram?.phase==='clearing'&&d%2===0)return this.tram.release[d];
+    return this.highway?.resume?.[d]??(this.pendingGreen===d&&!this.signals[d]);
+  }
   handoffBusy(direction){
     return this.vehicles.some(v=>v.active&&v.direction!==direction&&v.committed&&v.s-v.length/2<=v.route.exitS+1.6)
       ||this.people.some(p=>p.active&&!p.schoolStep);
   }
   command({type,direction}) {
     if (!this.running) return;
+    if(type==='tram'&&this.tram?.phase==='calling'){
+      this.command({type:'stopAll'});
+      this.tram.phase='clearing';
+      this.tram.release=[true,false,true,false];
+      return;
+    }
     if(type==='lift')return requestLift(this);
     if (type === 'stopAll') {
       this.highway?.resume?.fill(false);
+      this.tram?.release?.fill(false);
       this.handoff=null;
       if(this.highway)this.highway.requested=null;
       for (const car of this.vehicles) if (car.active && car.runnerAt !== null && !car.committed) {
@@ -106,6 +121,17 @@ export class Simulation {
       if(this.tutorial===1 && this.stats.passed===0 && this.signals[0]) return;
       // A sweep is a deliberate state, even if a convoy is already queued.
       const selected=this.signals[direction]||this.greenQueued(direction);
+      if(this.tram?.release){
+        // Cross traffic may queue one exit from the protected phase, never enter it.
+        if(direction%2){
+          if(type!=='close'||selected)this.handoff=type==='direct'||type==='toggle'&&!selected?direction:null;
+        }else{
+          const open=type==='direct'||type==='toggle'&&!this.tram.release[direction];
+          this.tram.release[direction]=open;
+          if(this.tram.phase==='passing')this.signal(direction,open);
+        }
+        return;
+      }
       const resume=this.highway?.resume;
       if(resume){
         if(type==='direct')resume.fill(false);
@@ -153,6 +179,7 @@ export class Simulation {
     const v=this.vehicles.find(v=>!v.active); if(!v)return null;
     if(turn===undefined) { const r=this.rng(); turn=this.level&&!this.level.turns?0:r<this.profile().left?1:r<.4?2:0; }
     if(this.event?.phase==='active'&&this.event.kind==='turn'&&this.event.direction===direction&&turn===1)turn=0;
+    if(this.tram&&direction%2===0)turn=0;
     const choices=this.routesByDirection[this.directions.indexOf(direction)];
     const route=this.highway?highwayRoute(this,direction):choices.find(r=>r.turn===turn)??choices[0];if(!route)return null;turn=route.turn;
     Object.assign(v,{order:null,active:true,serial:++this.serial,kind,direction,route,turn,s:0,speed:0,maxSpeed:def.speed*(.94+this.rng()*.12),length:def.length,width:def.width,wait:0,age:0,committed:false,state:'Spawning',emergencyLeft:this.emergencyLimit,emergencyFailed:false,crashLeft:0,broken:0,runnerAt:null,obey:Boolean(this.highway),convoy:false});
@@ -214,11 +241,12 @@ export class Simulation {
     if((oldPhase<.36&&this.timeOfDay>=.36)||(oldPhase<.70&&this.timeOfDay>=.70))this.stats.rushHours++;
     if(this.tutorial===1&&!this.signals[0]&&this.stats.passed>0){this.tutorial=2;this.spawn(1,'taxi',0);}
     if(this.tutorial===3&&this.stats.passed>=2)this.tutorial=4;
-    if(this.orders)this.updateTimetable();
+    if(this.tram)this.updateTram(dt);
+    else if(this.orders)this.updateTimetable();
     if(this.director&&this.tutorial>=3)this.updateDirector(dt);
     this.updateEvent(dt);
     if(this.highway)updateConvoy(this,dt);
-    if(this.handoff!==null&&!this.handoffBusy(this.handoff)){
+    if(this.handoff!==null&&!this.tram?.release&&!this.handoffBusy(this.handoff)){
       const d=this.handoff;this.handoff=null;
       this.command({type:'toggle',direction:d});
     }
@@ -314,6 +342,7 @@ export class Simulation {
     if(!v.committed && v.s>stop+.025){
       if(this.signals[v.direction])v.runnerAt=null;
       v.convoy=this.highway?.phase==='closed';v.committed=true;
+      if(this.tram?.phase==='passing'&&v.direction%2===0)this.stats.alongside++;
       this.emit('vehicleEntered',v);
     }
     if(v.convoy && v.s>v.route.exitS+v.length/2+.25){
@@ -359,6 +388,11 @@ export class Simulation {
     if(this.flow>=4)this.emit('highFlow',{flow:this.flow});
   }
 
+  queueHeld(d){
+    if(this.tram)return this.tram.release?d%2===1:this.handoff===d;
+    return bridgeHoldsQueue(this,d);
+  }
+
   updateQueues(dt) {
     for(let d=0;d<4;d++) {
       const q=this.queues[d]; q.count=0;q.length=0;q.longest=0;q.average=0;
@@ -366,7 +400,7 @@ export class Simulation {
       if(q.count)q.average/=q.count;
       this.stats.longestQueue=Math.max(this.stats.longestQueue,q.count);
       const critical=Math.min(B.jamLength,(this.map.extent-this.map.entry-B.stopMargin)*.83);
-      if(q.length>=critical&&bridgeHoldsQueue(this,d))continue;
+      if(q.length>=critical&&this.queueHeld(d))continue;
       if(q.length>=critical) { if(q.jam===0){this.stats.jams++;this.emit('jam',{direction:d});}q.jam+=dt; }
       else {if(q.jam>0)this.emit('jamResolved',{direction:d});q.jam=0;}
       if(q.jam>=this.jamLimit&&!this.invulnerable){this.jamDirection=d;this.end('jam');return;}
@@ -474,6 +508,47 @@ export class Simulation {
       }
     }
     return best;
+  }
+
+  updateTram(dt) {
+    const t=this.tram,order=this.orders[t.trip];
+    if(!order||this.elapsed<order.at-TRAM.approach)return;
+    const sign=order.direction===0?1:-1;
+    if(t.phase==='idle'){
+      t.phase='approaching';t.direction=order.direction;t.started=this.elapsed;
+    }
+    if(t.phase==='approaching'){
+      const u=Math.min(1,(this.elapsed-t.started)/TRAM.approach);
+      t.z=sign*((t.terminal-TRAM.stop)*u*u*(3-2*u)-t.terminal);
+      if(u<1)return;
+      t.phase='calling';order.status='enroute';
+      if(this.director)for(const d of [0,2])this.spawn(d,'car',0);
+      this.emit('tramCall',t);
+    }
+    if(t.phase==='calling'){
+      if(this.elapsed<order.due)return;
+      // A missed slot still has to clear the rails, but must not reopen road traffic.
+      this.command({type:'tram'});
+      t.release.fill(false);
+    }
+    if(t.phase==='clearing'){
+      if(this.vehicles.some(v=>v.active&&v.committed&&v.direction%2&&v.s-v.length/2<v.route.exitS+1.6))return;
+      t.phase='passing';
+      for(const d of [0,2])this.signal(d,t.release[d]);
+    }
+    const distance=t.terminal-sign*t.z;
+    t.speed=Math.min(TRAM.maxSpeed,t.speed+TRAM.accel*dt,Math.sqrt(2*TRAM.accel*distance));
+    t.z+=sign*Math.min(distance,t.speed*dt);
+    const tail=sign*t.z-TRAM.length/2;
+    if(t.phase==='passing'&&tail>=this.map.entry+1.6){
+      t.phase='leaving';t.release=null;
+      for(const d of [0,2])this.signal(d,false);
+      const onTime=this.elapsed<=order.due;
+      order.status=onTime?'delivered':'missed';
+      if(onTime)this.stats.onSchedule++;
+      this.emit(onTime?'tramPassed':'tramMissed',t);
+    }
+    if(sign*t.z>=t.terminal){t.phase='idle';t.speed=0;t.trip++;}
   }
 
   updateTimetable() {

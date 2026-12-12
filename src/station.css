@@ -238,7 +238,14 @@
 .talent-node:hover .art-icon,.mode-tile:not(:disabled):hover>.art-icon{transform:translateY(-2px) scale(1.09)}
 .panel-wrap .contract-art,.panel-wrap .contract-card .contract-art{background:linear-gradient(#fff4d870,#ffefd8ad),url('assets/ui-map.webp') center/cover}
 .panel-wrap .contract-card:nth-child(3) .contract-art{background-image:linear-gradient(#152f52ce,#19304fbb),url('assets/ui-map.webp')}
+.contract-card:nth-child(4){background:#fff0d6;border-top-color:#bd5137}
+.panel-wrap .contract-card:nth-child(4) .contract-art{background-image:linear-gradient(#ffdaa940,#ffd39391),url('assets/ui-map.webp')}
 .contract-card>button{margin-bottom:4px}
+@media(min-width:1080px){
+  .contract-list{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .contract-card{padding:12px;gap:7px}
+  .contract-card>button{font-size:14px;padding-inline:8px}
+}
 
 /* Mixer and preferences */
 .panel-settings .settings-list{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);gap:16px;margin:0}

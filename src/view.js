@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { BALANCE as B, VEHICLES, COSMETICS, SCHOOL_PATH, SAILINGS } from './config.js';
+import { BALANCE as B, TRAM, VEHICLES, COSMETICS, SCHOOL_PATH, SAILINGS } from './config.js';
 import { rotate, indicator } from './routes.js';
-import { PALETTE as P, SKY, OFFICER_POST, lightPhase, vehicleParts, buildCity, drawPortCrane, animateCity, sidewalkWalker } from './art.js';
+import { PALETTE as P, SKY, OFFICER_POST, lightPhase, drawTram, tramParts, vehicleParts, buildCity, drawPortCrane, animateCity, sidewalkWalker } from './art.js';
 
 import { figureParts, joints, residents, residentAt, classmates, belongings, outerwear, roadWorker, paintUniform } from './figures.js';
 
@@ -72,7 +72,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     const fleet=B.capacity+2; // The highway adds two wrecks outside the traffic pool.
     this.chassis=this.instances(fleet,'chassis');
     this.models=Object.fromEntries(Object.keys(VEHICLES).map(kind=>[kind,vehicleParts(kind)]));
-    this.dutyModels={...this.models,truck:vehicleParts('truck',true),schoolbus:vehicleParts('schoolbus',true)};
+    this.dutyModels={...this.models,tram:tramParts(),truck:vehicleParts('truck',true),schoolbus:vehicleParts('schoolbus',true)};
     this.cars=this.instances(fleet*58,'box');this.cabs=this.instances(fleet,'cab');
     // Cones and the recovery truck share the wheel batch; the school bell uses one hub.
     this.wheels=this.instances(fleet*4+25,'cylinder');this.hubs=this.instances(fleet*4+1,'cylinder');
@@ -185,7 +185,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     camera.position.set(7,5.8,9);camera.lookAt(0,.8,0);scene.add(new THREE.HemisphereLight(0xfff1d8,0x8b90b4,2));const sun=new THREE.DirectionalLight(0xffe1b8,2.8);sun.position.set(-4,8,6);scene.add(sun);
     const model=new THREE.Group();scene.add(model);
     try {renderer.setPixelRatio(1);renderer.setSize(240,180,false);
-      for(const kind of missing){const parts=models[kind];model.clear();for(const p of parts)this.mesh(model,p.shape??'box',p.x,p.y,p.z,p.sx,p.sy,p.sz,p.color).rotation.y=p.yaw??0;const v=VEHICLES[kind];for(const side of [-1,1])for(const end of [-1,1]){const wheel=this.mesh(model,'cylinder',side*v.width*.49,.31,end*v.length*.30,.62,.20,.62,0x39404c);wheel.rotation.z=Math.PI/2;}
+      for(const kind of missing){const parts=models[kind];model.clear();for(const p of parts)this.mesh(model,p.shape??'box',p.x,p.y,p.z,p.sx,p.sy,p.sz,p.color).rotation.set(p.rx??0,p.yaw??0,p.rz??0);const v=kind==='tram'?TRAM:VEHICLES[kind];for(const side of [-1,1])for(const end of [-1,1]){const wheel=this.mesh(model,'cylinder',side*v.width*.49,.31,end*v.length*.30,.62,.20,.62,0x39404c);wheel.rotation.z=Math.PI/2;}
         camera.zoom=Math.min(2.2,6.1/Math.max(v.length,v.width*1.9));camera.updateProjectionMatrix();
         renderer.render(scene,camera);images[kind]=this.canvas.toDataURL('image/png');}
     }finally {renderer.setPixelRatio(ratio);renderer.setSize(this.width,this.height);renderer.renderLists.dispose();}
@@ -210,6 +210,14 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
   streetAt(x,y,game,touch=false) {
     const option=game.detourOption(),radius=touch?22:14;
     const near=(p,r=radius)=>Math.hypot(p.x-x,p.y-y)<=r;
+    if(game.tram?.phase==='calling'){
+      this.roadRay.setFromCamera({x:2*x/this.width-1,y:1-2*y/this.height},this.camera);
+      const {z}=game.tram;
+      if(near(this.project(0,z,3.85),radius*1.15))return {type:'tram'};
+      const box=this.tramBounds??=new THREE.Box3();
+      box.min.set(-.91,.24,z-TRAM.length/2);box.max.set(.91,2.85,z+TRAM.length/2);
+      if(this.roadRay.ray.intersectsBox(box))return {type:'tram'};
+    }
     if(game.highway?.calling){
       for(const dx of [-2.7,0,2.7])for(const y of [.65,2.45,4.7])
         if(near(this.project(game.highway.x+dx,game.highway.z,y),Math.max(radius,this.width/(this.camera.right-this.camera.left)*1.85)))return {type:'lift'};
@@ -303,20 +311,21 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     const waving=activity==='waveThrough',signaler=waving||activity==='holdTraffic';
     const outfit=pupil??(id>=0?residentAt(id,this.boundGame?.seed):null);
     const style=outfit?.style??residents.length,rig=this.crowd[style],look=residents[style]??roadWorker;
-    const size=pupil?.size??look.size;
+    const rider=activity==='ride',size=rider?.72:pupil?.size??look.size;
     const phase=time*(pupil||style===3?7.7:style===11?4.5:5.8)*(outfit?.stride??1)+id*2.3;
     const swing=walking?Math.sin(phase)*(style===11?.31:.49)*Number(walking):0;
     const blink=this.qualityLevel==='low'?0:Math.max(0,1-Math.abs((time+Math.abs(id)*.635)%(3.34+style*.105)-1.77)/.11)*.96;
     const onLanding=this.map.id==='harbor'&&x>21.3&&id<0;
     const edge=Math.min(Math.abs(x),Math.abs(z))-this.map.width/2;
-    const ground=pupil&&z< -14?.34+Math.min(.12,(-14-z)*.06):onLanding?.27:this.map.id==='highway'?.21:
+    const ground=rider?.63:pupil&&z< -14?.34+Math.min(.12,(-14-z)*.06):onLanding?.27:this.map.id==='highway'?.21:
       .204+.116*THREE.MathUtils.smoothstep(edge,.03,.69);
-    this.instance(this.contact,x,ground+(pupil&&edge>.7?.032:.009),z,1.21*size,.872*size,1,undefined,-Math.PI/2);
+    if(!rider)this.instance(this.contact,x,ground+(pupil&&edge>.7?.032:.009),z,1.21*size,.872*size,1,undefined,-Math.PI/2);
     this.carRoot.position.set(x,ground-.044*size+(walking?-(1-Math.cos(swing))*.57*size:Math.sin(time*2+id)*.009),z);
     this.carRoot.rotation.set(0,angle,walking?Math.sin(phase)*.03:0);this.carRoot.scale.set(size*(outfit?.build??1),size,size);
     this.carRoot.updateMatrix();
     for(const joint in rig){
       const [px,py,pz]=joints[joint],left=joint.startsWith('left'),leg=joint.endsWith('Leg');
+      if(rider&&leg)continue;
       let rx=working&&joint.endsWith('Arm') ? -.82+Math.sin(time*14)*.07 : joint==='body'?0:leg?(left?swing:-swing):(left?-swing:swing)*.76-.12;
       if(activity==='guide'&&joint==='rightArm')rx=-2.30+Math.sin(time*4)*.24;
       if(signaler&&joint==='rightArm')rx=waving?-1.35+.32*Math.sin(time*3.2):-.92;
@@ -337,7 +346,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       }
       // Leave aprons, backpacks, the camera and medical kit exposed.
       if(outfit&&!pupil&&joint==='body'&&![2,3,4,7,8,10].includes(style))this.instance(this.garments[(outfit.kit+style)%6],px,py,pz,1,1,1,undefined,lean,0,Math.sin(phase*.5)*.027,this.carRoot.matrix);
-      if(outfit&&joint==='rightArm')this.instance(this.luggage[outfit.kit],px,py,pz,1,1,1,undefined,rx,0,.075+.035*Math.cos(phase),this.carRoot.matrix);
+      if(outfit&&!rider&&joint==='rightArm')this.instance(this.luggage[outfit.kit],px,py,pz,1,1,1,undefined,rx,0,.075+.035*Math.cos(phase),this.carRoot.matrix);
     }
   }
   render(game,dt,settings) {
@@ -413,6 +422,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
         if(braking)this.instance(this.lightPools,0,.153,-v.length*.5-.31,v.width*2.25,2.8,1,0xff3522,-Math.PI/2,0,0,base);
       }
     }
+    if(game.tram)drawTram(this,game);
     const delivery=Math.min(1,Math.max(0,(game.time-this.lastDelivery)/3.4));
     if(this.map.id==='harbor'){
       drawPortCrane(this,game);
@@ -508,8 +518,8 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       else if(game.stats.pupils===3){const [x,z]=SCHOOL_PATH.at(-1);this.streetTarget.set(x,0,z);}
       else game.queuePoint(0,0,this.streetTarget);
     }
-    const target=this.photoSubject==='crewFocus'?game.urgentVehicle:this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.photoSubject==='quay'?this.quayTarget:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
-    const street=this.photoSubject==='street'||this.photoSubject==='crewFocus', distance=street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
-    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,this.photoSubject?(street?6.9:this.photoSubject==='quay'?14:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,this.photoSubject==='officer'?1.78:street?1.28:this.photoSubject==='quay'?2.4:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
+    const target=this.photoSubject==='tram'?game.tram:this.photoSubject==='crewFocus'?game.urgentVehicle:this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.photoSubject==='quay'?this.quayTarget:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
+    const street=this.photoSubject==='street'||this.photoSubject==='crewFocus'||this.photoSubject==='tram', distance=street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
+    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,this.photoSubject?(this.photoSubject==='tram'?4.65:street?6.9:this.photoSubject==='quay'?14:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,this.photoSubject==='officer'?1.78:street?1.28:this.photoSubject==='quay'?2.4:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
   }
 }

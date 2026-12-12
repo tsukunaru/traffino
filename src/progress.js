@@ -34,7 +34,7 @@ export function parseSave(raw) {
     s.story=s.story.map((_,i)=>clamp(integer(x.story?.[i]),0,3));
     s.journal=readJournal(x.journal);
     for(const k of Object.keys(s.best))s.best[k]=integer(x.best?.[k]);
-    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo','sailings'])s.totals[k]=statistic(x.totals?.[k]);
+    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo','sailings','alongside'])s.totals[k]=statistic(x.totals?.[k]);
     for(const id of Object.keys(CONTRACTS))s.contracts[id]=integer(x.contracts?.[id]);
     const career = s.career;
     career.served = integer(x.version < 3 ? s.totals.passed : x.career?.served);
@@ -286,6 +286,7 @@ export class Progress {
   rewardAd(run) {if(!this.finishedReward?.periods||this.readOnly||run!==this.data.runs||run<=0||this.data.adRewardRun===run)return false;this.data.adRewardRun=run;this.data.coins+=AD_COINS;this.save();return true;}
   canTakeContract(id) {
     if(!Object.hasOwn(CONTRACTS,id))return false;
+    if(id==='tramRun'&&this.grade<2)return false;
     if(id==='nightRun'&&!this.data.story[4])return false;
     const district=INTERSECTIONS.find(map=>map.id===CONTRACTS[id].district);
     return this.endlessUnlocked && this.data.reputation>=district.unlock;

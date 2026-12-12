@@ -217,6 +217,17 @@ try {
     check('Windows opens the night dispatch with the next fire engine announced',await evaluate('document.querySelector("#event-banner").textContent.includes("Пожарная")&&document.querySelector("#hud-phase").textContent==="Ночь"'));
     await click('#road-3');await wait('document.querySelector("#hud-objectives").textContent.includes("Экипажи в срок: 1/4")');
     check('the next crew takes priority after the first timed delivery',await evaluate('!!document.querySelector("#road-0.is-priority")'));
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    // Advance only the disposable packaged test profile to supervisor.
+    const beforeRail=await evaluate(`(()=>{const f=window.traffinoProfile,s=JSON.parse(f.read(false));s.career.certified.push('board');s.revision++;s.updatedAt=Date.now();f.write(false,JSON.stringify(s));return performance.timeOrigin;})()`);
+    await cdp('Page.reload');await wait(`performance.timeOrigin>${beforeRail}&&document.querySelector(".hero")`);
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
+    await click('[data-action="contract"][data-value="tramRun"]');await wait('document.querySelector("#event-banner")?.classList.contains("calling")');
+    for(const code of ['KeyR','KeyA'])for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code});
+    await wait('document.querySelector("#road-3.is-pending")');
+    check('Windows tram protects the cross street',await evaluate('document.querySelectorAll(".road-control[aria-checked=true]").length===2 && document.querySelector("#road-3").getAttribute("aria-checked")==="false"'));
+    await wait('document.querySelector("#road-3").getAttribute("aria-checked")==="true"');
+    check('Windows credits the full tram before green',await evaluate('document.querySelector("#hud-objectives").textContent.includes("Вагоны в срок: 1/3")'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {
@@ -437,7 +448,7 @@ try {
     await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
     await evaluate('window.solveDuty='+`(${playBot.toString()})`+';__traffino.progress.data.story.fill(1)');
     await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
-    check('all three dispatches fit side by side at 720p',await evaluate('new Set(Array.from(document.querySelectorAll(".contract-card"),card=>card.offsetTop)).size===1&&document.querySelector("[data-value=nightRun]").getBoundingClientRect().bottom<=innerHeight'));
+    check('all four dispatches fit side by side at 720p',await evaluate('new Set(Array.from(document.querySelectorAll(".contract-card"),card=>card.offsetTop)).size===1&&document.querySelector("[data-value=nightRun]").getBoundingClientRect().bottom<=innerHeight'));
     await shot('night-jobs','webp');await click('[data-action="contract"][data-value="nightRun"]');
     await evaluate(`(()=>{const a=__traffino,g=a.game;while(g.running&&g.elapsed<10.5)g.tick();a.ui.updateHUD();a.ui.toastElement.classList.remove('show');})()`);
     await wait('__traffino.view.phase.night>.95&&document.querySelector("#road-3.is-priority")');
@@ -526,7 +537,7 @@ try {
     const jobs=async()=>{await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');};
     const startJob=id=>click('[data-action="contract"][data-value="'+id+'"]');
     await jobs();
-    check('fresh profile can inspect all locked district jobs',await evaluate('document.querySelectorAll(".contract-card button:disabled").length===3'));
+    check('fresh profile can inspect all locked district jobs',await evaluate('document.querySelectorAll(".contract-card button:disabled").length===4'));
     await click('[data-action="back"]');await click('[data-action="continue"]');await enterShift();
     await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".results")');
     await click('[data-action="menu"]');await jobs();
@@ -661,6 +672,63 @@ try {
     await click('[data-action="back"]');await click('.promotion-ready');
     check('review shortcut opens the promotion terms without spending coins',await evaluate('document.activeElement.id==="career-gradeReview" && __traffino.progress.data.coins===40 && __traffino.progress.grade===0 && !document.querySelector("[data-action=review][data-value=board]").disabled'));
     check('ledger clean console',!errors.length);console.log('Ledger PASS: '+checks.length+' checks');
+  }else if(process.argv.includes('--tram')){
+    await wait('window.__traffino');
+    await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
+    await viewport(1280,720);
+    await evaluate('__traffino.progress.data.story.fill(1);__traffino.progress.data.reputation=550;__traffino.progress.data.career.certified=["board"]');
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
+    check('line 7 needs two promotions',await evaluate('document.querySelector("[data-value=tramRun]").disabled && !__traffino.progress.canTakeContract("tramRun")'));
+    await evaluate('__traffino.progress.data.career.certified.push("ledger");__traffino.ui.render()');
+    await sleep(250);await shot('tram-jobs','webp');
+    await click('[data-action="contract"][data-value="tramRun"]');
+    await wait('__traffino.game?.tram');
+    const until=condition=>evaluate('(()=>{const g=__traffino.game;while(g.running&&!('+condition+'))g.tick()})()');
+    await until('g.tram.phase==="calling"');await wait('document.querySelector("#event-banner").classList.contains("calling")');
+    await shot('tram-call','webp');
+    for(const [w,h] of [[390,844],[568,320]]){
+      await viewport(w,h);await shot('tram-call-'+w,'webp');
+      check('call fits next to the clock at '+w,await evaluate('(()=>{const a=document.querySelector(".duty-readout").getBoundingClientRect(),b=document.querySelector("#event-banner").getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&(a.right<=b.left||a.bottom<=b.top)})()'));
+    }
+    await viewport(1280,720);
+    const point=await evaluate('__traffino.view.project(0,__traffino.game.tram.z,2)');
+    await mouse('mousePressed',point);await mouse('mouseReleased',point);
+    await wait('__traffino.game.tram.phase==="passing"');
+    const key=async code=>{for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code});};
+    await key('KeyD');await wait('__traffino.game.handoff===1&&document.querySelector("#road-1").classList.contains("is-pending")');
+    check('both parallel roads get green while east stays queued',await evaluate('__traffino.game.signals.join()==="true,false,true,false" && document.querySelector("#road-1").classList.contains("is-pending")'));
+    await until('g.tram.z>=-1');
+    await sleep(120);await shot('tram-crossing','webp');await click('[data-action="pause"]');await click('[data-action="photo"]');
+    const frozen=await evaluate('__traffino.game.tram.z');
+    await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='6';s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    await wait('__traffino.view.photoSubject==="tram" && Math.abs(__traffino.view.currentZoom-6.1)<.03');
+    check('photo mode freezes the rail timetable',await evaluate('__traffino.game.tram.z')===frozen);
+    await click('[data-action="hidePhoto"]');await sleep(230);await shot('tram-photo','webp');
+    await evaluate('document.querySelector("[data-action=hidePhoto]").click()');
+    await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
+    await until('g.signals[1]');
+    check('the queued road opens after the rear clears',await evaluate('__traffino.game.tram.z>12 && __traffino.game.stats.onSchedule===1 && __traffino.game.signals[1]'));
+    await evaluate('solveDuty(__traffino.game,g=>g.tram.phase==="calling")');await key('KeyR');
+    await wait('__traffino.game.tram.release');
+    check('keyboard dispatches the southbound return',await evaluate('__traffino.game.tram.direction===2'));
+    await evaluate('solveDuty(__traffino.game,g=>g.tram.phase==="calling")');
+    await viewport(390,844);await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+    const tap=await evaluate('__traffino.view.project(0,__traffino.game.tram.z,2)');
+    await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[tap]});
+    await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await wait('__traffino.game.tram.release');
+    check('touching the car on a narrow screen releases the third run',await evaluate('__traffino.game.tram.trip===2'));
+    await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});await viewport(1280,720);
+    await evaluate('solveDuty(__traffino.game,g=>g.tram.phase==="calling")');
+    await evaluate(`(()=>{const a=__traffino,buttons=[{pressed:false},{pressed:false},{pressed:false}];
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{mapping:'standard',buttons,axes:[0,0]}]});
+      a.pollGamepad();buttons[2].pressed=true;a.pollGamepad();delete navigator.getGamepads;a.padButtons=null;})()`);
+    await wait('__traffino.game.tram.release');
+    check('standard gamepad X releases the fourth run',await evaluate('__traffino.game.tram.trip===3'));
+    await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".results")');
+    check('rail duty pays its signed premium and enters the journal',await evaluate('__traffino.reward.fee===28 && __traffino.progress.data.journal[0].job==="tramRun" && __traffino.game.stats.alongside>=6 && __traffino.game.stats.onSchedule===4'));
+    await shot('tram-paid','webp');
+    check('rail console clean',errors.length===0);console.log('Tram PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--river')){
     await wait('window.__traffino');await evaluate('document.querySelector(".debug-panel").hidden=true');
     await click('[data-action="dispatch"]');await click('[data-action="riverBrief"]');

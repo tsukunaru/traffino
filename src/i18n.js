@@ -332,5 +332,23 @@ Object.assign(strings.en,{
   goalCost:'With prerequisites',goalShort:'Still to save',goalReady:'All purchases covered',
   nextTalent:'Next talent',availableNow:'Ready to buy',shortForNext:'Still needed',previousScore:'Previous best'
 });
+Object.assign(strings.ru,{
+  tramRun:'Маршрут № 7',tram:'Трамвай № 7',tramLock:'Нужен начальник смены',
+  tramRunBrief:'По звонку нажми на вагон или R. Запад и восток остановятся, а машины с севера и юга поедут вдоль рельсов. На проезд вагона нужно 6 секунд.',
+  trams:'Вагоны в срок',alongside:'Вдоль рельсов',tramCall:'Пропусти трамвай',tramLate:'Вагон уже не успеет',tramDeadline:'До конца рейса',
+  tramDrain:'Освобождаем пути',tramPassing:'Вагон на перекрёстке',tramChoose:'Выбери запад или восток',tramWait:'Откроется после вагона',
+  tramHint:'Коснись вагона или нажми {key}. Оставь на проезд 6 секунд.',tramPassed:'Трамвай прошёл вовремя',tramMissed:'Рейс опоздал',
+  coach_tram:'В зачёт идёт весь вагон. Нажми на него по звонку и оставь запас, если на рельсах ещё есть машины.',
+  coach_alongside:'Собери несколько машин на севере и юге. Пропусти трамвай, чтобы они въехали на перекрёсток вместе с ним.'
+});
+Object.assign(strings.en,{
+  tramRun:'Route No. 7',tram:'Tram No. 7',tramLock:'Shift supervisor required',
+  tramRunBrief:'Tap the tram or press R at the bell. East and west stop while cars from the north and south follow the tracks. Allow 6 seconds for the tram to cross.',
+  trams:'Trams on time',alongside:'Along the tracks',tramCall:'Release the tram',tramLate:'Too late to clear on time',tramDeadline:'Time to clear',
+  tramDrain:'Clearing the tracks',tramPassing:'Tram crossing',tramChoose:'Pick west or east next',tramWait:'Opens after the tram',
+  tramHint:'Tap the tram or press {key}. Allow 6 seconds to cross.',tramPassed:'Tram on time',tramMissed:'Tram delayed',
+  coach_tram:'The whole tram must clear the junction. Tap at the bell and allow extra time if cars are still on the tracks.',
+  coach_alongside:'Queue cars at the north and south approaches. Release the tram to let them enter alongside it.'
+});
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}
 

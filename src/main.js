@@ -94,7 +94,7 @@ class App {
     this.view.previewBridge=Boolean(this.riverPreview);
     const visible=this.visibleGame(screen);
     if(visible&&this.view.boundGame!==visible){this.view.setMap(visible.map);this.view.bind(visible);}
-    if(['brief','progress','postView','results','incident'].includes(screen))this.ui?.toastElement.classList.remove('show');
+    if(['brief','progress','postView','results','incident','photo'].includes(screen))this.ui?.toastElement.classList.remove('show');
     this.screen=screen;this.pause.set('screen',screen!=='gameplay');this.syncActivity();this.ui?.render();
     this.view.controlling=screen==='gameplay';
     if(screen==='gameplay'){
@@ -148,6 +148,8 @@ class App {
       if(coins)this.audio.event('reward');
     }
     if(name==='emergencyFailed')this.ui?.toast('emergencyFailed');
+    if(name==='tramCall')this.audio.event('bell',data);
+    if(name==='tramPassed'||name==='tramMissed')this.ui.toast(name);
     if(name==='ferryCall')this.audio.event('eventWarning',this.game.highway);
     if(name==='liftRequested')this.audio.event('bell',this.game.highway);
     if(name==='ferryPassed'){this.audio.event('cargo',this.game.highway);this.ui.toast('ferryPassed');}
@@ -241,7 +243,7 @@ class App {
     else if(name==='review' && this.screen==='progress' && this.progress.canPromote(value)){this.ui.review(value);}
     else if(name==='confirmPromotion' && this.screen==='progress' && this.ui.root.querySelector('.confirm-overlay [data-action="confirmPromotion"]')?.dataset.value===value && this.progress.promote(value)){
       this.ui.dismissConfirm();this.view.setMap(this.map(),this.progress.data.career);
-      this.audio.event('reward');this.ui.render();this.ui.toastText(t('certifiedNote')+' · '+t('grade'+this.progress.grade));
+      this.audio.event('reward');this.ui.render();this.ui.toastText(t('certifiedNote')+' · '+t('grade'+this.progress.grade)+(this.progress.grade===2?' · '+t('unlocked')+' '+t('tramRun'):''));
     }
     else if(name==='postView' && this.screen==='progress'){
       this.view.inspectPost=true;this.view.zoom=4.8;this.view.baseAngle=-1.26;this.show('postView');this.ui.root.querySelector('button').focus();
@@ -288,15 +290,16 @@ class App {
   }
   photoSetting(key,value) {if(key==='subject'){
       this.view.photoSubject=value?PHOTO_SUBJECTS[value]:null;
-      this.view.zoom=[1,9,6,4,2.7,7][value];
+      this.view.zoom=[1,9,6,4,2.7,7,6.1][value];
       const bridge=this.game.highway;
       const streetAngle=bridge?((bridge.requested??bridge.blocked)===0?2.16:-.98):this.game.mode==='schoolRun'?-.72:.62;
       const crew=this.game.urgentVehicle;
       const crewAngle=crew?Math.atan2(crew.dx,crew.dz)+.45:0;
-      this.view.baseAngle=[0,this.view.heroAngle-.15,streetAngle,this.view.incidentAngle,this.game.map.lift?.74:.88,crewAngle>Math.PI?crewAngle-2*Math.PI:crewAngle][value];
+      this.view.baseAngle=[0,this.view.heroAngle-.15,streetAngle,this.view.incidentAngle,this.game.map.lift?.74:.88,crewAngle>Math.PI?crewAngle-2*Math.PI:crewAngle,this.game.tram?.direction===2?1.82:-1.32][value];
       this.ui.render();this.ui.root.querySelector('[data-photo="subject"]')?.focus();
     }else if(key==='filter'){this.photoFilter=value;this.view.host.style.filter=['','sepia(.15) saturate(1.12)','hue-rotate(12deg) saturate(.85)'][value]??'';}else if(key==='angle')this.view.baseAngle=value;else this.view.zoom=value;this.view.resize();}
   contextAction(){
+    if(this.game.tram?.phase==='calling')return this.sendGesture({type:'tram'});
     if(this.game.highway?.calling)return this.sendGesture({type:'lift'});
     const car=this.game.detourOption()?.car;
     if(car)this.action('detour',car.serial);

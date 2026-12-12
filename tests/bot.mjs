@@ -6,6 +6,8 @@ export function playBot(game,stopWhen=()=>false) {
     if(game.tutorial===1&&game.stats.passed>0)game.command({type:'toggle',direction:0});
     if(game.tutorial===2)game.command({type:'toggle',direction:1});
     if(game.tutorial>=4&&frame%12===0) {
+      if(game.tram?.phase==='calling')game.command({type:'tram'});
+      if(game.tram?.release){game.tick();continue;}
       const detour=game.detourOption();
       if(detour)game.command({type:'detour',direction:detour.car.serial});
       if(game.vehicles.some(v=>v.active&&!v.committed&&v.runnerAt!==null))game.command({type:'stopAll'});

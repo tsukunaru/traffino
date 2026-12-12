@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Progress, freshSave, parseSave, SAVE_KEY } from '../src/progress.js';
 import { Simulation } from '../src/simulation.js';
-import { BALANCE, SERVICE, CONTRACTS, HOIST_SECONDS, STORY, INTERSECTIONS } from '../src/config.js';
+import { overlaps } from '../src/routes.js';
+import { BALANCE, SERVICE, CONTRACTS, TRAM, HOIST_SECONDS, STORY, INTERSECTIONS } from '../src/config.js';
 import { playBot } from './bot.mjs';
 
 test('school patrol waits for the tail and credits the same pupils only at the door',()=>{
@@ -35,6 +36,8 @@ test('district timetables pay only signed contracts and keep the home district',
   assert.ok(p.canTakeContract('schoolRun'));assert.equal(p.canTakeContract('dockRun'),false);
   assert.equal(p.canTakeContract('nightRun'),false);p.data.story[4]=1;
   p.data.reputation++;
+  assert.equal(p.canTakeContract('tramRun'),false);
+  p.data.career.certified=['board','ledger'];
   for(const [mode,job] of Object.entries(CONTRACTS)){
     assert.ok(p.canTakeContract(mode));p.start();
     const opening=p.data.coins,g=new Simulation({mode,seed:job.seed});
@@ -427,5 +430,68 @@ test('reloading a journal entry reproduces the opening traffic in every assignme
     p.start();const initial=opening(game);
     game.end('quit');p.finish(game);p.data=parseSave(JSON.stringify(p.data));
     assert.deepEqual(opening(new Simulation({...p.replay(0),skills})),initial);
+  }
+});
+
+test('the tram waits for a turning truck, protects both tracks and releases a single queued road',()=>{
+  const g=new Simulation({mode:'tramRun',director:false,seed:714});
+  const truck=g.spawn(1,'truck',1);
+  g.signal(1,true);
+  for(let i=0;i<420&&g.tram.phase!=='calling';i++)g.tick();
+  assert.ok(truck.committed);
+  g.command({type:'tram'});g.tick();
+  assert.equal(g.tram.phase,'clearing');
+  assert.equal(g.tram.z,-TRAM.stop);
+  assert.ok(g.greenQueued(0)&&g.greenQueued(2));
+  g.command({type:'toggle',direction:1});
+  g.command({type:'direct',direction:3});
+  assert.equal(g.pendingGreen,3);
+  assert.ok(g.queueHeld(1)&&g.queueHeld(3));
+  assert.equal(g.spawn(0,'bus',2).turn,0);
+  assert.equal(g.spawn(2,'truck',1).turn,0);
+  for(let i=0;i<900&&!g.signals[3];i++){
+    g.tick();
+    if(g.tram.release)assert.ok(!g.signals[1]&&!g.signals[3]);
+  }
+  assert.deepEqual(g.signals,[false,false,false,true]);
+  assert.ok(g.tram.z-TRAM.length/2>=g.map.entry+1.6);
+  assert.equal(g.stats.onSchedule,1);
+  assert.equal(g.stats.alongside,2);
+  assert.equal(g.stats.collisions,0);
+});
+
+test('all stop clears a pending road, a late tram cannot reopen traffic or earn a fee',()=>{
+  const g=new Simulation({mode:'tramRun',director:false,seed:714});
+  for(let i=0;i<420;i++)g.tick();
+  g.command({type:'tram'});g.tick();
+  g.command({type:'toggle',direction:3});g.command({type:'stopAll'});
+  assert.equal(g.pendingGreen,null);
+  while(g.running){g.tick();assert.ok(!g.signals.some(Boolean));}
+  assert.deepEqual(g.orders.map(o=>o.status),['delivered','missed','missed','missed']);
+  assert.equal(g.stats.onSchedule,1);
+  assert.equal(g.reason,'goal');
+  assert.equal(new Progress().finish(g).coins,0);
+});
+
+test('both cabs stay on the tile, clear the widest vehicles and pay the tight plan only once',()=>{
+  for(const seed of [714,717,728]){
+    const p=new Progress(),skills=['ledger','cleanPay','dividend','volume'];
+    p.data.career.learned=skills;p.start();
+    const g=new Simulation({mode:'tramRun',seed,skills,tightPlan:true});
+    const body={x:0,dx:0,dz:1,width:1.86,length:7.8};
+    playBot(g,()=>{
+      body.z=g.tram.z;
+      assert.ok(Math.abs(body.z)+body.length/2<=g.map.extent);
+      for(const v of g.vehicles)if(v.active)assert.ok(!overlaps(body,v),'vehicle cuts through tram');
+      return false;
+    });
+    assert.equal(g.reason,'complete');
+    assert.equal(g.stats.onSchedule,4);
+    assert.ok(g.stats.alongside>=6);
+    const r=p.finish(g);
+    assert.equal(r.plan,SERVICE.planBonus);
+    assert.equal(p.finish(g).coins,p.data.coins);
+    assert.equal(parseSave(p.data).totals.alongside,g.stats.alongside);
+    assert.equal(p.replay(0).tightPlan,true);
   }
 });

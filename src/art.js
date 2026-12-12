@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rotate } from './routes.js';
-import { VEHICLES, SERVICE, SCHOOL_PATH, SAILINGS, HOIST_SECONDS } from './config.js';
+import { TRAM, VEHICLES, SERVICE, SCHOOL_PATH, SAILINGS, HOIST_SECONDS } from './config.js';
 
 export const PALETTE={cream:0xffe7b0,stone:0xe8cfa4,road:0x656974,ink:0x333c50,glass:0x476674,coral:0xde7058,mint:0x72b8ac,yellow:0xebbc55,lime:0xb8bd67,plum:0x785463,white:0xfff3d2};
 // Eight keyframes, with the final midnight repeating the first for a seamless day.
@@ -14,6 +14,98 @@ export const SKY=[
 export function lightPhase(time,out={}) {
   const t=((time%1)+1)%1;let i=0;while(i<SKY.length-2&&t>SKY[i+1][0])i++;
   out.index=i;out.blend=(t-SKY[i][0])/(SKY[i+1][0]-SKY[i][0]);out.night=Math.max(0,Math.min(1,Math.max((.25-t)/.075,(t-.72)/.11)));return out;
+}
+
+// Battery streetcar with two driving cabs, glazed folding doors and roof vents.
+export function tramParts(){
+  const parts=[],red=0xc74a35,cream=0xffe6af,ink=0x293d49,brass=0xe6a348,glass=0x335369;
+  const box=(x,y,z,sx,sy,sz,color,rx=0,rz=0,lit=false)=>parts.push({x,y,z,sx,sy,sz,color,rx,rz,lit});
+  box(0,.52,0,1.44,.32,7.36,ink);
+  box(0,.94,0,TRAM.width,.78,TRAM.length,red);
+  box(0,1.33,0,1.68,.16,7.53,cream);
+  box(0,2.29,0,1.68,.16,7.53,cream);
+  box(0,1.42,0,1.46,.06,7.35,0x684639);
+  box(0,1.26,0,1.75,.09,7.6,brass);
+  box(0,2.4,0,1.76,.13,7.56,red);
+  box(0,2.51,0,1.68,.17,7.48,cream);
+  box(0,2.62,0,1.28,.13,5.92,0xb5b7ad);
+  for(const s of [-1,1]){
+    box(0,.67,s*3.79,1.52,.17,.13,ink);
+    box(0,1.87,s*3.77,.062,.84,.05,ink);
+    box(0,2.17,s*3.77,1.43,.1,.045,glass);
+    box(0,1.45,s*3.77,1.44,.095,.044,ink);
+    box(0,1.53,s*3.59,1.22,.15,.23,ink);
+    for(const x of [-.35,.35]){
+      box(x*2.15,1.84,s*3.7,.14,.95,.15,cream);
+      box(x*1.52,.94,s*3.81,.22,.21,.08,ink);
+      box(x*1.52,.94,s*3.86,.15,.145,.038,s>0?0xffefb5:0xff8065,0,0,true);
+    }
+    box(0,2.36,s*3.835,.59,.48,.12,ink);
+    box(0,2.51,s*3.906,.23,.05,.024,0xffd26c,0,0,true);
+    box(0,2.35,s*3.906,.055,.34,.024,0xffd26c,0,-.48*s,true);
+    box(0,2.75,s*1.86,1.1,.19,1.47,0xe5d6b3);
+    for(let i=-3;i<=3;i++)box(0,2.86,s*1.86+.15*i,.85,.042,.075,0x56646c);
+    box(0,.5,s*2.35,1.39,.38,1.58,ink);
+    for(let i=-2;i<=2;i++){
+      const z=i*.82;
+      box(s*.79,1.82,z+.41,.11,.86,.084,cream);
+      box(s*.79,2.13,z,.094,.14,.78,glass);
+      box(s*.79,1.47,z,.092,.12,.78,ink);
+      box(s*.47,1.51,z-.29,.46,.39,.09,0x774231);
+    }
+    box(s*.79,1.82,-2.05,.11,.86,.084,cream);
+    box(s*.66,2.11,0,.035,.035,4.02,brass);
+    box(s*.38,1.81,2.02,.049,.89,.049,brass);
+    box(s*.38,1.81,-2.02,.049,.89,.049,brass);
+    box(s*.86,.78,0,.032,.076,7.18,cream);
+    for(const end of [-1,1]){
+      box(s*.86,1.44,end*2.67,.04,1.66,1.03,ink);
+      for(const gap of [-.231,.231]){
+        box(s*.89,1.45,end*2.67+gap,.035,1.53,.421,brass);
+        box(s*.915,1.73,end*2.67+gap,.027,.91,.32,glass);
+      }
+      box(s*.85,1.82,end*3.46,.04,.77,.41,glass);
+      box(s*.87,1.83,end*3.47,.018,.65,.27,0x638795);
+    }
+  }
+  box(0,2.72,0,1.11,.16,1.62,red);
+  box(0,2.82,-.5,.76,.045,.15,cream);
+  box(0,2.82,.04,.16,.045,1.12,cream);
+  parts.at(-1).yaw=-.48;
+  return parts;
+}
+
+export function drawTram(v,game){
+  const t=game.tram,extent=game.map.extent,call=t.phase==='calling';
+  for(const side of [-1,1]){
+    v.instance(v.cars,side*.57,.216,0,.16,.026,extent*2,0x383c46);
+    v.instance(v.cars,side*.57,.235,0,.075,.016,extent*2,0xb7bdbe);
+    for(const end of [-1,1]){
+      for(let i=0;i<5;i++)v.instance(v.lights,side*.72,.244,end*(8.55+i*.35),.075,.026,.18,t.release?0x70eeae:0xffbe54);
+    }
+  }
+  const root=v.carRoot;
+  root.position.set(0,0,t.z);root.rotation.set(0,0,0);root.scale.set(1,1,1);root.updateMatrix();
+  const base=root.matrix;
+  for(const p of v.dutyModels.tram){
+    const lens=p.lit&&p.y<1;
+    const color=lens&&(t.direction===2)?(p.z>0?0xff8065:0xffefb5):p.color;
+    v.instance(p.lit?v.lights:v.cars,p.x,p.y,p.z,p.sx,p.sy,p.sz,color,p.rx,p.yaw??0,p.rz,base);
+  }
+  for(const side of [-1,1])for(const end of [-1,1])for(const axle of [-.46,.46]){
+    v.instance(v.wheels,side*.57,.47,end*2.35+axle,.46,.17,.46,0x36404b,t.z/.23,0,Math.PI/2,base);
+  }
+  v.instance(v.fumes,0,.25,0,3.8,11,1,0x211c28,-Math.PI/2,0,0,base);
+  if(call&&v.controlling){
+    const y=3.85+(v.reducedMotion?0:Math.sin(game.time*4)*.16);
+    for(const side of [-1,1])v.instance(v.lights,side*.43,y,0,1.21,.34,.34,0xffcd46,0,0,side*.65,base);
+  }
+  const sign=t.direction===0?1:-1;
+  v.person(0,t.z+sign*3.27,20,game.time,false,t.direction===0?0:Math.PI,'ride');
+  for(const seat of [-2,-1,1,2]){
+    const side=seat%2?1:-1;
+    v.person(side*.43,t.z+seat*.82,40+seat+t.trip*7,game.time,false,side*1.35,'ride');
+  }
 }
 
 export function vehicleParts(kind,onDuty=false) {

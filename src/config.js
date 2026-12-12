@@ -55,10 +55,11 @@ export function timetableQuota(job){
   return job.objectives.reduce((sum,o)=>sum+(o.stat==='onSchedule'||Object.hasOwn(SAILINGS,o.stat)?o.target:0),0);
 }
 export function timetable(job,radio,tightPlan=false){
-  const adjustment=(radio&&VEHICLES[job.vehicle].emergencyPriority?SERVICE.radioSeconds:0)-(tightPlan?SERVICE.planAdvance:0);
+  const adjustment=(radio&&VEHICLES[job.vehicle]?.emergencyPriority?SERVICE.radioSeconds:0)-(tightPlan?SERVICE.planAdvance:0);
   return adjustment?job.runs.map(run=>({...run,due:run.due+adjustment})):job.runs;
 }
 // District timetables use elapsed shift seconds. Freight for each sailing shares its closing time.
+export const TRAM={width:1.72,length:7.6,stop:13,approach:3,maxSpeed:5,accel:2.6};
 export const CONTRACTS = {
   schoolRun: {
     district:'garden', seed:107, vehicle:'schoolbus', duration:90, goal:16, fee:8, density:.34, tier:0, turns:true, pedestrians:true,
@@ -81,6 +82,11 @@ export const CONTRACTS = {
       {at:42,due:60,direction:2,turn:0,vehicle:'ambulance'},
       {at:74,due:96,direction:0,turn:2,vehicle:'firetruck'}
     ]
+  },
+  tramRun:{
+    district:'harbor',seed:714,vehicle:'tram',duration:130,goal:38,fee:28,density:.39,tier:1,turns:true,
+    objectives:[{stat:'onSchedule',target:3},{stat:'alongside',target:6}],
+    runs:[{at:6,due:25,direction:0},{at:36,due:55,direction:2},{at:66,due:85,direction:0},{at:96,due:115,direction:2}]
   }
 };
 export const EVENTS = ['broken', 'works', 'turn', 'surge', 'wave', 'delivery'];

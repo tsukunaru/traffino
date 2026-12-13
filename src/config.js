@@ -37,13 +37,13 @@ export const VEHICLES = {
 };
 export const STORY = [
   { duration: 60, density: .34, goal: 5, turns: false, tier: 0, medals: [200, 390], wait: [22, 13], flow: [1.3, 1.8] },
-  { duration: 75, density: .43, goal: 14, turns: true, tier: 0, medals: [360, 580], wait: [22, 14], flow: [1.5, 2] },
-  { duration: 80, density: .55, goal: 18, turns: true, tier: 0, medals: [460, 720], wait: [24, 15], flow: [1.6, 2.2] },
-  { duration: 85, density: .46, goal: 14, objectives: [{stat:'buses',target:1}], turns: true, tier: 1, medals: [500, 800], wait: [24, 15], flow: [1.6, 2.2] },
-  { duration: 90, density: .46, goal: 18, objectives: [{stat:'emergencyPassed',target:1}], turns: true, tier: 2, medals: [650, 950], wait: [25, 16], flow: [1.7, 2.3] },
-  { duration: 95, density: .46, goal: 16, objectives: [{stat:'pedestrians',target:3}], turns: true, tier: 2, pedestrians: true, medals: [650, 1000], wait: [25, 16], flow: [1.8, 2.4] },
-  { duration: 100, density: .53, goal: 18, objectives: [{stat:'eventsCompleted',target:1}], turns: true, tier: 3, pedestrians: true, events: true, medals: [850, 1350], wait: [26, 17], flow: [1.8, 2.5] },
-  { seed: 1003, duration: 120, density: .55, goal: 24, objectives: [{stat:'emergencyPassed',target:1},{stat:'pedestrians',target:3},{stat:'eventsCompleted',target:1}], turns: true, tier: 3, pedestrians: true, events: true, medals: [1200, 1900], wait: [26, 17], flow: [2, 2.7] },
+  { duration: 75, density: .45, goal: 23, turns: true, tier: 0, medals: [950, 1550], wait: [13, 7], flow: [1.8, 2.8] },
+  { duration: 80, density: .55, goal: 31, turns: true, tier: 0, medals: [1500, 2600], wait: [12, 6], flow: [2.4, 3.6] },
+  { duration: 85, density: .49, goal: 28, objectives: [{stat:'buses',target:2}], turns: true, tier: 1, medals: [1900, 3100], wait: [12, 6], flow: [2.4, 3.5] },
+  { duration: 90, density: .50, goal: 32, objectives: [{stat:'emergencyPassed',target:2}], turns: true, tier: 2, medals: [2100, 3600], wait: [11, 6], flow: [2.6, 3.8] },
+  { duration: 95, density: .47, goal: 30, objectives: [{stat:'pedestrians',target:6}], turns: true, tier: 2, pedestrians: true, medals: [2100, 3650], wait: [11, 6], flow: [2.6, 3.8] },
+  { duration: 100, density: .53, goal: 36, objectives: [{stat:'eventsCompleted',target:1},{stat:'pedestrians',target:4}], turns: true, tier: 3, pedestrians: true, events: true, medals: [2600, 4500], wait: [10, 6], flow: [2.8, 4] },
+  { seed: 1003, duration: 120, density: .55, goal: 43, objectives: [{stat:'emergencyPassed',target:2},{stat:'pedestrians',target:6},{stat:'eventsCompleted',target:1}], turns: true, tier: 3, pedestrians: true, events: true, medals: [3500, 6000], wait: [10, 6], flow: [3, 4.2] },
 ];
 // From the north zebra along the pavement to the school steps in the garden district.
 export const SCHOOL_PATH = [[4.7,-6.8],[5.65,-4.85],[13.45,-4.85],[13.45,-13.6],[15,-14.95],[15,-16.24]];
@@ -113,10 +113,17 @@ export const TRAINING = [
   { id:'reserve', branch:'survey', cost:76, requires:['survey'] },
   { id:'tow', branch:'survey', cost:135, requires:['crew','reserve'] },
 ];
-export const SERVICE = { promotionJobs: ['bridgeFreight','tramRun','fairRun'], promotionTargets: [90, 160, 240], dutySeconds: 120, dutyGoal: 16, rushGoal: 24, medalCoins: 2, warningLead: 4, crewSeconds: 3, runnerWarning: 4, radioSeconds: 6, premium: 1, premiumFlow: 2,
+export const DUTY={goal:32,objectives:[{stat:'pedestrians',target:3}]};
+export const RUSH={goal:50,objectives:[{stat:'circuits',target:6}]};
+export const STREAK=[
+  {cars:38,people:5,bonus:6},
+  {cars:42,people:6,bonus:12},
+  {cars:46,people:7,bonus:18}
+];
+export const SERVICE = { promotionJobs: ['bridgeFreight','tramRun','fairRun'], promotionTargets: [90, 160, 240], dutySeconds: 120, medalCoins: 2, warningLead: 4, crewSeconds: 3, runnerWarning: 4, radioSeconds: 6, premium: 1, premiumFlow: 2,
   flowRetention: .35, priorityAcceleration: .2, cleanBonus: 8, planBonus: 30, planAdvance: 3, jamSeconds: 3, towSeconds: 3 };
 export const RANKS = [0, 150, 420, 900, 1700, 3000];
-export const COSMETICS = [{ id: 'classic', cost: 0, color: 0x3a736a }, { id: 'coral', cost: 120, color: 0xce705b }, { id: 'indigo', cost: 240, color: 0x77789c }];
+export const COSMETICS = [{ id: 'classic', cost: 0, color: 0x3a736a }, { id: 'coral', cost: 120, color: 0xce705b }, { id: 'indigo', cost: 240, color: 0x77789c }, { id: 'parade', color: 0x244878 }];
 export const MISSIONS = [
   { id: 'cars', stat: 'passed', target: 200, coins: 100, rep: 80 },
   { id: 'flow', stat: 'maxFlow', target: 5, max: true, coins: 120, rep: 100 },

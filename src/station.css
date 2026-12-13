@@ -354,6 +354,8 @@
 .duty-readout .flow-track{height:5px;background:#0e302d}
 .duty-readout .flow-track i{background:#94e4a4}
 .game-help{font-size:13px;font-weight:800;gap:2px;line-height:1.28}
+.game-help.met #hud-goal{color:#abf2c3}
+.game-help.due{background:linear-gradient(150deg,#904323,#632c20);color:#fff3d4}
 .photo-controls{gap:12px;padding:12px}
 .photo-controls>span{display:flex;align-items:center;gap:7px}
 .photo-controls label{font-size:13px;font-weight:750}
@@ -392,6 +394,41 @@
 .pause-card h1,.panel-wrap .results h1{color:#183f39;line-height:1.07}
 .pause-card p{color:#655139;font-size:16px}
 .pause-card>.primary{font-size:19px;min-height:56px}
+.pause-card:has(.duty-panel){width:min(496px,100%);padding:20px 24px}
+.pause-card:has(.duty-panel)>.art-icon{display:none}
+.pause-card:has(.duty-panel) h1{font-size:32px;margin:0 0 12px}
+.duty-panel,.uniform-award{color:#fff3d4;background:#19453e;border:2px solid #bc914e;border-radius:16px;box-shadow:0 3px #8e6536}
+.duty-panel{padding:10px 18px;font-size:15px;font-weight:750}
+.duty-panel header,.duty-panel>div,.handover{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.duty-panel header{font-size:19px;padding-bottom:7px;border-bottom:1px dashed #e2c48188}
+.duty-panel b,.handover kbd{margin-left:auto}
+.duty-panel header b{font-variant-numeric:tabular-nums}
+.duty-panel>div{margin:7px 0}
+.streak-award,.uniform-award small{color:#ffda8b}
+.duty-panel small{display:block;border-top:1px dashed #e2c48188;padding:7px 0 2px}
+.pause-card .handover{margin:13px 0 15px;width:100%;font-size:15px}
+.handover[aria-pressed=true]{background:#e2efd9;color:#184734;border-color:#789375}
+.handover kbd{border:1px solid currentColor;border-radius:6px;padding:2px 6px}
+.uniform-award{display:flex;align-items:center;gap:16px;padding:14px 20px;margin:8px 0 16px}
+.uniform-award>div{flex:1}
+.uniform-award img{width:100px;height:100px;border-radius:12px;border:2px solid #dbac5e;background:linear-gradient(145deg,#fff1bf,#e0a654)}
+.uniform-award h3{margin:0 0 4px;color:#ffda8b;font-size:21px}
+.uniform-award span,.uniform-award small{display:block;font-weight:750;font-size:14px}
+.uniform-award small{margin-top:5px}
+.uniform-award button:disabled{opacity:1;color:#21594a;background:#cbe9d2}
+@media(max-height:580px),(max-width:520px){
+  .pause-card:has(.duty-panel){padding:12px}
+  .pause-card:has(.duty-panel) h1{font-size:22px;margin-bottom:6px}
+  .duty-panel{font-size:13px;padding:8px 10px}
+  .duty-panel>div{gap:4px;margin:5px 0}
+  .pause-card .handover{font-size:13px;padding:5px 9px;margin:10px 0}
+  .handover kbd{display:none}
+  .uniform-award{flex-wrap:wrap;gap:10px;padding:12px}
+  .uniform-award h3{font-size:17px}
+  .uniform-award span,.uniform-award small{font-size:12px}
+  .uniform-award img{width:62px;height:62px}
+  .uniform-award button{width:100%}
+}
 .pause-card .button-row{margin-top:20px}
 .pause-card .button-row button{color:#244d48;border-color:#c4a26c;box-shadow:0 2px #bd9664}
 .pause-card .text-button{color:#913c2f}

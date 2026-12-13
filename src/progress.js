@@ -1,5 +1,5 @@
-import { STORY, VEHICLES, MISSIONS, COSMETICS, BALANCE as B, RANKS, INTERSECTIONS, AD_COINS, TRAINING, SERVICE, CONTRACTS, timetableQuota } from './config.js';
-import { clamp, medalFor } from './systems.js';
+import { STORY, VEHICLES, MISSIONS, COSMETICS, BALANCE as B, RANKS, INTERSECTIONS, AD_COINS, TRAINING, SERVICE, CONTRACTS, DUTY, STREAK, timetableQuota } from './config.js';
+import { clamp, medalFor, storyGoalMet } from './systems.js';
 export const SAVE_KEY='traffino.save.v2';
 const SAVE_VERSION = 6;
 export function futureSave(raw) {try{return (typeof raw==='string'?JSON.parse(raw):raw)?.version>SAVE_VERSION;}catch{return false;}}
@@ -10,12 +10,12 @@ const jobs=[...STORY.map((_,i)=>'shift'+i),...Object.values(bridgeJobs),'endless
 const journalLimit=12;
 function readJournal(rows) {
   if(!Array.isArray(rows))return [];
-  const valid=rows.slice(0,journalLimit).filter(r=>jobs.includes(r?.job)&&Number.isSafeInteger(r.seed)&&integer(r.number)>0&&['complete','goal','jam','collision','pedestrian','quit'].includes(r.reason));
+  const valid=rows.slice(0,journalLimit).filter(r=>jobs.includes(r?.job)&&Number.isSafeInteger(r.seed)&&integer(r.number)>0&&['complete','goal','jam','collision','pedestrian','quit','relieved'].includes(r.reason));
   return valid.map(r=>{
     const row={job:r.job,reason:r.reason,medal:integer(r.medal,3),seed:r.seed,tightPlan:r.tightPlan===true,
       district:INTERSECTIONS.find(m=>m.id===r.district)?.id};
     for(const k of ['averageWait','maxFlow'])row[k]=statistic(r[k]);
-    for(const k of ['collisions','jams','number','score','passed','time','previousBest','rate','paidCars','periods','coins','premium','clean','plan','perfect','fee','completion','medalBonus'])row[k]=integer(r[k]);
+    for(const k of ['collisions','jams','number','score','passed','time','previousBest','rate','paidCars','periods','coins','premium','clean','plan','perfect','fee','completion','medalBonus','streakBonus','bestStreak'])row[k]=integer(r[k]);
     return row;
   });
 }
@@ -34,7 +34,7 @@ export function parseSave(raw) {
     s.story=s.story.map((_,i)=>clamp(integer(x.story?.[i]),0,3));
     s.journal=readJournal(x.journal);
     for(const k of Object.keys(s.best))s.best[k]=integer(x.best?.[k]);
-    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo','sailings','alongside','boarded'])s.totals[k]=statistic(x.totals?.[k]);
+    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo','sailings','alongside','boarded','bestStreak'])s.totals[k]=statistic(x.totals?.[k]);
     for(const id of Object.keys(CONTRACTS))s.contracts[id]=integer(x.contracts?.[id]);
     const career = s.career;
     career.served = integer(x.version < 3 ? s.totals.passed : x.career?.served);
@@ -52,7 +52,7 @@ export function parseSave(raw) {
     if(TRAINING.some(skill=>skill.id===goal)&&!career.learned.includes(goal)&&!career.certified.includes(goal))career.goal=goal;
     for(const id of Object.keys(VEHICLES))if(x.collection?.[id])s.collection[id]={seen:integer(x.collection[id].seen),passed:integer(x.collection[id].passed)};
     for(const m of MISSIONS)s.missions[m.id]=x.missions?.[m.id]===true;
-    s.cosmetics=COSMETICS.filter(c=>c.id==='classic'||x.cosmetics?.includes?.(c.id)).map(c=>c.id);
+    s.cosmetics=COSMETICS.filter(c=>c.id==='parade'?s.totals.bestStreak>=STREAK.length:c.id==='classic'||x.cosmetics?.includes?.(c.id)).map(c=>c.id);
     if(s.cosmetics.includes(x.selectedCosmetic))s.selectedCosmetic=x.selectedCosmetic;
     if(INTERSECTIONS.some(m=>m.id===x.map&&m.unlock<=s.reputation))s.map=x.map;
     for(const k of ['master','music','sfx','traffic','dispatchVolume']){
@@ -113,8 +113,9 @@ export class Progress {
     this.data=previous;return false;
   }
   resetPayroll() {
-    this.lastDuty = 0;
-    this.payroll = { paidCars:0, completion:0, wages:0, premium:0, clean:0, plan:0, bonus:0, coins:0, periods:0 };
+    this.lastDuty=0;
+    this.streak=0;
+    this.payroll = { bestStreak:0, streakBonus:0, paidCars:0, completion:0, wages:0, premium:0, clean:0, plan:0, bonus:0, coins:0, periods:0 };
     this.finishedReward = null;
   }
   start() {this.previousBest={...this.data.best};this.last={};this.resetPayroll();this.data.session={progress:{},claimed:[]};this.rollDaily();this.save();}
@@ -141,7 +142,7 @@ export class Progress {
   settle(record, bonus, qualified) {
     if (this.finishedReward || record.number <= this.lastDuty) return 0;
     this.lastDuty = record.number;
-    if (!qualified) return 0;
+    if(!qualified){this.streak=0;return 0;}
     if (this.hasSkill('cleanPay') && record.collisions===0){bonus+=SERVICE.cleanBonus;this.payroll.clean+=SERVICE.cleanBonus;}
     const wages = this.wages(record), total = wages + bonus;
     this.payroll.paidCars += record.passed;
@@ -155,9 +156,21 @@ export class Progress {
     this.data.career.served += record.passed;
     return total;
   }
+  get streakGoal(){return STREAK[Math.min(this.streak,STREAK.length-1)];}
+  streakPay(record){
+    const target=this.streakGoal;
+    return record.collisions===0&&record.passed>=target.cars&&record.pedestrians>=target.people?target.bonus:0;
+  }
   closeDuty(record) {
-    const paid = this.settle(record, B.completionCoins, record.passed >= SERVICE.dutyGoal);
-    if (paid) this.save();
+    const extra=this.streakPay(record),qualified=storyGoalMet(record,DUTY);
+    const paid=this.settle(record,B.completionCoins+extra,qualified);
+    if(!paid)return 0;
+    this.streak=extra?this.streak+1:0;
+    this.payroll.streakBonus+=extra;
+    this.payroll.bestStreak=Math.max(this.streak,this.payroll.bestStreak);
+    this.data.totals.bestStreak=Math.max(this.streak,this.data.totals.bestStreak??0);
+    if(this.streak===STREAK.length&&!this.data.cosmetics.includes('parade'))this.data.cosmetics.push('parade');
+    this.save();
     return paid;
   }
   finish(game) {
@@ -224,7 +237,7 @@ export class Progress {
   dailyTarget(m) {return m.max?4:Math.max(1,Math.ceil(m.target*.2));}
   buy(id) {
     const item=COSMETICS.find(c=>c.id===id);if(!item)return false;
-    const owned=this.data.cosmetics.includes(id);if(!owned&&this.data.coins<item.cost)return false;
+    const owned=this.data.cosmetics.includes(id);if(!owned&&(item.cost===undefined||this.data.coins<item.cost))return false;
     return this.purchase(data=>{if(!owned){data.coins-=item.cost;data.cosmetics.push(id);}data.selectedCosmetic=id;});
   }
   get grade() { return this.data.career.certified.length; }

@@ -172,7 +172,8 @@ export class AudioSystem {
     if(name==='pedestriansStarted')this.play('steps',.52,'Traffic',1.7,side());
     if(name==='eventEnded')this.play('mission',.31,'SFX',1);
     if(name==='jamResolved'||name==='detourSet')this.play('confirm',.32,'SFX',1);
-    if(name==='ended')this.play(data.reason==='complete'?'reward':'pause',.55,'UI',.3);
+    // A scheduled handover already played the reward when the duty closed.
+    if(name==='ended'&&data.reason!=='relieved')this.play(data.reason==='complete'?'reward':'pause',.55,'UI',.3);
     if(name==='reward'||name==='unlock'||name==='mission')this.play(name,.48,'UI',.25);
   }
   ui(name){this.play(name==='pause'?'pause':name.startsWith('confirm')?'confirm':'tap',.43,'UI',.055);}

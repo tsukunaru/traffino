@@ -37,7 +37,7 @@ const smallOval=new THREE.SphereGeometry(.5,8,5),simpleBlock=new THREE.BoxGeomet
 const matrix=new THREE.Object3D(), tint=new THREE.Color();
 
 export function figureParts(style,low=false) {
-  const hero=style==='officer', worker=style==='worker', look=hero?officer:worker?roadWorker:residents[style], {coat,skin,hair,pants}=look;
+  const parade=style==='parade',hero=style==='officer'||parade, worker=style==='worker', look=hero?officer:worker?roadWorker:residents[style], {coat,skin,hair,pants}=look;
   const parts={}, coloredUniform=[], eyeRanges=[];
   let pieces=[],vertexOffset=0, headCount=0;
   const headPieces=[],headCloth=[];
@@ -158,7 +158,7 @@ export function figureParts(style,low=false) {
       ball(side*.17,1.742,.212,.071,.037,.051,0x756451,side*.12);
     }
     const crown=new THREE.LatheGeometry([[.24,0],[.294,.028],[.376,.105],[.361,.166],[.28,.201],[0,.207]].map(([r,y])=>new THREE.Vector2(r,y)),20);
-    shape(crown,0,1.858,-.008,1,1,.87,coat,-.045,-.09);
+    shape(crown,0,1.858,-.008,1,1,.87,parade?0xfff0ce:coat,-.045,-.09);
     cyl(0,1.86,.007,.652,.097,.55,ink);
     ball(0,1.81,.178,.64,.070,.49,0x303737,0,.09);
     const badge=new THREE.Shape();
@@ -176,7 +176,18 @@ export function figureParts(style,low=false) {
       box(side*.155,1.04,.188,.115,.097,.027,coat);
       box(side*.155,1.082,.208,.127,.027,.03,cream);
     }
-    box(-.126,1.157,.208,.089,.093,.024,brass,.1);
+    if(parade){
+      // A folded ribbon and a suspended enamel medal sit in front of the jacket.
+      box(-.148,1.164,.242,.108,.089,.017,0xa93430);
+      for(const side of [-1,1])box(-.148+side*.029,1.164,.254,.014,.089,.012,cream);
+      cyl(-.148,1.086,.254,.117,.023,.117,brass,0,Math.PI/2);
+      cyl(-.148,1.086,.27,.078,.016,.078,0x236185,0,Math.PI/2);
+      ball(-.148,1.086,.285,.039,.043,.01,0xffdb73);
+      for(const i of [0,1]){
+        const braid=new THREE.CatmullRomCurve3([[.32,1.27,.06],[.30,1.1-i*.031,.186],[.21,1.01-i*.03,.247],[.075,1.115,.26]].map(p=>new THREE.Vector3(...p)));
+        shape(new THREE.TubeGeometry(braid,16,.012,6,false),0,0,0,1,1,1,i?brass:0xffdd85);
+      }
+    }else box(-.126,1.157,.208,.089,.093,.024,brass,.1);
     box(.031,.998,.207,.061,.55,.038,leather,-.48);
     cyl(0,.770,0,.557,.089,.409,ink);box(0,.771,.216,.11,.063,.027,brass);
     for(let j=0;j<3;j++)ball(.02,1.09-j*.117,.217,.038,.04,.024,brass);
@@ -184,7 +195,7 @@ export function figureParts(style,low=false) {
     for(let j=0;j<3;j++)box(.17,1.13+j*.024,.235,.076,.008,.008,0x9baa96);
     // Tailored lapels, belt loops, radio cord and flapped pouch.
     for(const side of [-1,1]){
-      box(side*.117,1.213,.174,.11,.208,.049,0x244c4b,side*.47);
+      box(side*.117,1.213,.174,.11,.208,.049,parade?0x152947:0x244c4b,side*.47);
       box(side*.195,.776,.16,.045,.116,.039,leather,side*.15);
       box(side*.166,.91,.162,.138,.037,.034,0x285550,side*.14);
     }
@@ -330,6 +341,7 @@ export function figureParts(style,low=false) {
     }
     cyl(side*.045,-.397,.042,hero?.20:.169,hero?.115:.075,.18,hero?0x233d45:coat);
     if(hero)cyl(side*.045,-.43,.042,.20,.035,.19,0xffe8bd);
+    if(parade)for(const y of [-.395,-.349])cyl(side*.045,y,.042,.21,.023,.20,brass);
     ball(side*.047,-.489,.055,.138,.188,.15,hero?0xfff0d3:skin);
     ball(side*-.018,-.47,.107,.080,.111,.084,hero?cream:skin);
     if(!low&&!worker&&!hero){

@@ -153,12 +153,12 @@ test('clean-duty premiums apply to qualified periods and tight schedules require
   const p=new Progress();
   p.data.career.learned=['ledger','dividend','cleanPay','volume'];
   const g=new Simulation({mode:'endless',director:false,emit:(name,record)=>{if(name==='dutyClosed')p.closeDuty(record);}});
-  for(const [period,passed,crashes,banked] of [[1,16,1,36],[2,17,0,82],[3,15,0,82]]){
-    g.stats.passed+=passed;g.stats.collisions+=crashes;g.elapsed=period*SERVICE.dutySeconds;g.tick();
+  for(const [period,passed,crashes,banked] of [[1,32,1,68],[2,33,0,146],[3,31,0,146]]){
+    g.stats.passed+=passed;g.stats.pedestrians+=3;g.stats.collisions+=crashes;g.elapsed=period*SERVICE.dutySeconds;g.tick();
     assert.equal(p.data.coins,banked);
   }
   g.end('quit');
-  assert.equal(p.finish(g).coins,82);
+  assert.equal(p.finish(g).coins,146);
 });
 
 test('traffic and recovery talents change live vehicles, flow and clearance',()=>{
@@ -210,18 +210,78 @@ test('ongoing modes bank only closed full intervals that meet their own quota',(
     const g=new Simulation({mode,director:false,emit:(name,data)=>{
       if(name==='dutyClosed'){last=data;p.closeDuty(data);}
     }});
-    g.stats.passed=16;g.elapsed=SERVICE.dutySeconds-1;g.tick();
+    g.stats.passed=32;g.stats.pedestrians=3;g.elapsed=SERVICE.dutySeconds-1;g.tick();
     assert.equal(p.data.coins,0);
-    g.elapsed=SERVICE.dutySeconds;g.tick();assert.equal(p.data.coins,20);
+    g.elapsed=SERVICE.dutySeconds;g.tick();assert.equal(p.data.coins,36);
     assert.equal(p.closeDuty(last),0);
-    g.stats.passed+=15;g.elapsed=2*SERVICE.dutySeconds;g.tick();
-    assert.equal(p.data.coins,20);
-    g.stats.passed+=20;g.end('quit');
-    assert.equal(p.finish(g).coins,20);assert.equal(p.data.career.served,16);
+    g.stats.passed+=31;g.stats.pedestrians+=4;g.elapsed=2*SERVICE.dutySeconds;g.tick();
+    assert.equal(p.data.coins,36);
+    g.stats.passed+=34;g.stats.pedestrians+=3;g.end('quit');
+    assert.equal(p.finish(g).coins,36);assert.equal(p.data.career.served,32);
     const [row]=parseSave(p.data).journal;
-    assert.equal(row.passed,51);assert.equal(row.paidCars,16);
-    assert.equal(row.completion,BALANCE.completionCoins);assert.equal(row.coins,20);
+    assert.equal(row.passed,97);assert.equal(row.paidCars,32);
+    assert.equal(row.completion,BALANCE.completionCoins);assert.equal(row.coins,36);
   }
+});
+
+test('no pay for ignoring pedestrians, no carryover and no second settlement at handover',()=>{
+  const p=new Progress(),g=new Simulation({director:false,emit:(name,event)=>{if(name==='dutyClosed')p.closeDuty(event);}});
+  g.stats.passed=70;g.stats.pedestrians=2;g.elapsed=120;g.tick();
+  assert.equal(p.data.coins,0);
+  g.stats.passed+=32;g.stats.pedestrians+=3;g.finishAfterDuty=true;g.elapsed=240;g.tick();
+  assert.equal(g.reason,'relieved');assert.equal(g.stats.cleanShifts,1);
+  assert.equal(p.finish(g).coins,36);assert.equal(p.finish(g).coins,36);
+  assert.equal(p.data.coins,36);assert.equal(p.data.reputation,102*BALANCE.reputationPerCar);
+  assert.equal(parseSave(p.data).journal[0].reason,'relieved');
+  p.start();
+  const missed=new Simulation({mode:'hardcore',director:false,emit:(n,r)=>{if(n==='dutyClosed')p.closeDuty(r);}});
+  missed.finishAfterDuty=true;missed.stats.passed=50;missed.elapsed=120;missed.tick();
+  assert.equal(missed.reason,'goal');assert.equal(p.finish(missed).coins,0);assert.equal(p.data.coins,36);
+});
+
+test('three clean duties unlock the dress uniform once and the award survives promotion',()=>{
+  const p=new Progress();p.start();p.data.coins=1000;
+  assert.equal(p.buy('parade'),false);
+  assert.equal(parseSave({...p.data,cosmetics:['parade'],selectedCosmetic:'parade'}).selectedCosmetic,'classic');
+  const g=new Simulation({director:false,emit:(n,r)=>{if(n==='dutyClosed')p.closeDuty(r);}});
+  for(const [cars,people,crashes,extra] of [[38,5,0,6],[42,6,1,0],[38,5,0,6],[42,5,0,0],[38,5,0,6],[42,6,0,12],[46,7,0,18],[46,7,0,18]]){
+    const wallet=p.data.coins,number=g.duty.number;
+    g.stats.passed+=cars;g.stats.pedestrians+=people;g.stats.collisions+=crashes;g.elapsed=number*120;g.tick();
+    assert.equal(p.data.coins-wallet,cars+4+extra);
+    assert.equal(p.closeDuty({number,passed:60,pedestrians:15,collisions:0}),0);
+    assert.equal(p.data.cosmetics.includes('parade'),number>=7);
+  }
+  g.end('quit');const result=p.finish(g);
+  assert.equal(result.streakBonus,66);assert.equal(result.bestStreak,4);
+  assert.equal(result.coins,result.wages+result.completion+result.streakBonus);
+  assert.equal(p.data.cosmetics.filter(c=>c==='parade').length,1);
+  const coins=p.data.coins;
+  assert.ok(p.buy('parade'));assert.equal(p.data.coins,coins);
+  p.data.career.learned=['ledger','cleanPay'];assert.ok(p.promote('ledger'));
+  const save=parseSave(p.data);
+  assert.equal(save.journal[0].streakBonus,66);assert.equal(save.selectedCosmetic,'parade');
+  p.start();assert.equal(p.streak,0);assert.equal(p.data.totals.bestStreak,4);
+});
+
+test('rush needs six distinct circuits as well as fifty vehicles',()=>{
+  for(const [passed,circuits,reason] of [[49,9,'goal'],[80,5,'goal'],[50,6,'complete']]){
+    const g=new Simulation({mode:'rush',director:false});Object.assign(g.stats,{passed,circuits});g.elapsed=150;g.tick();
+    assert.equal(g.reason,reason);
+  }
+});
+
+test('traffic groups give advance notice and bring three spaced arrivals before clearing',()=>{
+  const g=new Simulation({mode:'story',shift:1});g.spawnClock=100;
+  while(!g.platoon&&g.elapsed<24)g.tick();
+  const {at,direction}=g.platoon,arrivals=[];
+  assert.equal(at-g.elapsed,4);
+  g.emit=(name,car)=>{if(name==='vehicleSpawned')arrivals.push({time:g.elapsed,direction:car.direction,turn:car.turn});};
+  while(g.elapsed<at+8)g.tick();
+  assert.deepEqual(arrivals.map(c=>c.direction),[direction,direction,direction]);
+  assert.deepEqual(arrivals.map(c=>c.turn),[0,0,1]);
+  assert.ok(arrivals[0].time>=at&&arrivals.slice(1).every((a,i)=>a.time-arrivals[i].time>=1.64));
+  assert.equal(g.platoon,null);
+  for(const options of [{mode:'story',shift:0},{mode:'schoolRun'},{mode:'highway'}])assert.equal(new Simulation(options).nextWave,Infinity);
 });
 
 test('migration chooses the most recent real timestamp over an older high-revision backup', () => {

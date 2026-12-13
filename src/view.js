@@ -166,7 +166,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     this.neonSigns=labels;this.neonHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:this.radialTexture(),color:0xffce83,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));this.neonHalo.position.set(-17.5,6.9,17.8);this.neonHalo.scale.set(6,5,1);this.environment.add(this.neonHalo);
     this.character=new THREE.Group();this.character.position.set(OFFICER_POST.x,this.map.id==='highway'?.24:.27,OFFICER_POST.z);this.character.scale.setScalar(1.56);this.environment.add(this.character);
     this.heroBody=new THREE.Group();this.character.add(this.heroBody);
-    const limbs={};
+    const limbs=this.uniformLimbs={};this.lastUniform=null;
     for(const [joint,geometry] of Object.entries(this.officerParts)){
       const m=new THREE.Mesh(geometry,this.figureMaterial);m.position.set(...joints[joint]);m.castShadow=m.receiveShadow=true;
       this.heroBody.add(m);limbs[joint]=m;
@@ -513,7 +513,12 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       green.material=open?this.greenSignal:this.material(0x354c48);
       line.material=open?green.material:red.material;
     });
-    if(this.lastUniform!==settings.selectedCosmetic){this.lastUniform=settings.selectedCosmetic;paintUniform(this.officerParts,COSMETICS.find(c=>c.id===this.lastUniform)?.color??0x32675f);}
+    if(this.lastUniform!==settings.selectedCosmetic){
+      this.lastUniform=settings.selectedCosmetic;
+      const parts=this.lastUniform==='parade'?(this.paradeParts??=figureParts('parade')):this.officerParts;
+      paintUniform(parts,COSMETICS.find(c=>c.id===this.lastUniform)?.color??0x32675f);
+      for(const key in parts)this.uniformLimbs[key].geometry=parts[key];
+    }
     if(game.time>this.heroUntil)this.heroState='idle';const state=game.recorded?'idle':this.heroState;this.heroAngle+=(THREE.MathUtils.euclideanModulo(this.heroFacing-this.heroAngle+Math.PI,Math.PI*2)-Math.PI)*Math.min(1,dt*7);this.character.rotation.y=this.heroAngle;
     this.heroBody.position.y=state==='celebrate'?Math.abs(Math.sin(game.time*10))*.19:Math.sin(game.time*2)*.018;this.heroBody.rotation.z=state==='collision'?Math.sin(game.time*18)*.15:state==='relief'?.07:0;
     this.heroClock=game.liveTour!==undefined?game.time:(this.heroClock??0)+Math.min(.1,dt);if(!step&&state==='idle')this.heroBody.position.y=Math.sin(this.heroClock*2)*.018;

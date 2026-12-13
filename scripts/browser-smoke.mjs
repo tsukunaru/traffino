@@ -253,6 +253,14 @@ try {
     check('no credit before every guest is seated',await evaluate('document.querySelector("#hud-objectives").textContent.includes("Рейсы в срок: 0/3")'));
     await wait('document.querySelector("#hud-objectives")?.textContent.includes("Рейсы в срок: 1/3")');
     check('first coach clears the park on Windows',await evaluate('document.querySelector("#road-2").getAttribute("aria-checked")==="true"'));
+    await click('[data-action="pause"]');await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    await click('[data-action=play][data-value=endless]');
+    check('Windows shows both targets for the first duty',await evaluate('document.querySelector("#hud-goal").textContent.includes("/32")&&document.querySelector("#hud-objectives").textContent.includes("/3")'));
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code:'KeyF',key:'f',windowsVirtualKeyCode:70});
+    await click('[data-action="pause"]');
+    check('the Windows handover can be scheduled with F',await evaluate('document.querySelector(".handover").getAttribute("aria-pressed")==="true"'));
+    await click('.handover');
+    check('handover can be cancelled in pause on Windows',await evaluate('document.querySelector(".handover").getAttribute("aria-pressed")==="false"'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {
@@ -742,6 +750,85 @@ try {
     await click('[data-action="back"]');await click('.promotion-ready');
     check('review shortcut opens the promotion terms without spending coins',await evaluate('document.activeElement.id==="career-gradeReview" && __traffino.progress.data.coins===40 && __traffino.progress.grade===0 && !document.querySelector("[data-action=review][data-value=board]").disabled'));
     check('ledger clean console',!errors.length);console.log('Ledger PASS: '+checks.length+' checks');
+  }else if(process.argv.includes('--series')){
+    await wait('window.__traffino');
+    const key=async code=>{for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code});};
+    await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`+';__traffino.progress.data.story.fill(1);__traffino.ui.render()');
+    await click('[data-action=play][data-value=endless]');
+    check('both duties have clear targets',await evaluate('document.querySelector("#hud-goal").textContent.includes("/32")&&document.querySelector("#hud-objectives").textContent.includes("/3")'));
+    await key('KeyF');await wait('__traffino.game.finishAfterDuty');await key('Escape');
+    check('F schedules a handover without skipping to results',await evaluate('document.querySelector(".handover").getAttribute("aria-pressed")==="true"&&__traffino.game.running&&__traffino.progress.data.coins===0'));
+    check('handover toast clears on pause',await evaluate('!document.querySelector("#toast").classList.contains("show")'));
+    await key('KeyF');check('F also cancels a handover in pause',await evaluate('!__traffino.game.finishAfterDuty'));
+    await click('.handover');
+    for(const [w,h,language] of [[1280,720,'ru'],[320,568,'ru'],[568,320,'en'],[390,844,'en']]){
+      await viewport(w,h);await evaluate('__traffino.language="'+language+'";__traffino.ui.render()');await sleep(250);
+      check('handover fits '+w,await evaluate('(()=>{const card=document.querySelector(".pause-card");return card.scrollWidth<=card.clientWidth+1&&card.getBoundingClientRect().top>=0&&card.getBoundingClientRect().bottom<=innerHeight+1})()'));
+      await shot('duty-card-'+w,'webp');
+    }
+    await viewport(1280,720);
+    await evaluate(`(()=>{const a=__traffino;a.language='ru';a.show('gameplay');const g=a.game;g.director=false;g.clearTraffic();g.stats.passed=42;g.stats.pedestrians=3;g.elapsed=102;a.ui.updateHUD()})()`);
+    check('meeting the base quota shows actual progress toward the bonus',await evaluate('document.querySelector(".game-help.met #hud-objectives").textContent.includes("3/5")'));
+    await evaluate('__traffino.game.stats.pedestrians=2;__traffino.ui.updateHUD()');
+    check('missing one target lights the last 20 second warning',await evaluate('document.querySelector(".game-help.due #hud-objectives").textContent.includes("2/3")'));
+    await evaluate('__traffino.game.elapsed=119.98');
+    await wait('document.querySelector(".results")');
+    check('missing just one pedestrian keeps the unsigned period out of the wallet',await evaluate('__traffino.reward.coins===0&&document.querySelector(".review-quotas .short").textContent.includes("2 / 3")&&document.querySelector(".review-quotas .met").textContent.includes("42 / 32")'));
+    await click('[data-action=menu]');
+    await click('[data-action=play][data-value=rush]');
+    check('rush lists the quota and the full four-way circuit goal',await evaluate('document.querySelector("#hud-goal").textContent.includes("/50")&&document.querySelector("#hud-objectives").textContent.includes("0/6")'));
+    await evaluate('__traffino.game.end("quit")');await click('[data-action=menu]');
+    await evaluate(`(()=>{const a=__traffino;a.start('story',1);solveDuty(a.game,g=>g.platoon);a.ui.updateHUD()})()`);
+    await wait('document.querySelector("#event-banner").textContent.includes("Группа машин")');
+    check('the wave marks a single approach ahead of time',await evaluate('document.querySelectorAll(".order-tag:not([hidden])").length===1&&__traffino.game.platoon.at>__traffino.game.elapsed'));
+    await shot('convoy-warning','webp');
+    await key('KeyF');
+    check('timed job ignores the handover shortcut',await evaluate('!__traffino.game.finishAfterDuty'));
+    await evaluate('__traffino.game.end("quit")');await click('[data-action=menu]');
+    const cues=await evaluate(`(()=>{
+      const a=__traffino,clips=[],play=a.audio.play;
+      a.start('endless',0,false,{seed:31});
+      a.audio.play=(clip,...args)=>{
+        if(clip==='reward'||clip==='pause')clips.push(clip);
+        return play.call(a.audio,clip,...args);
+      };
+      solveDuty(a.game,g=>{
+        if(g.duty.number===3)g.finishAfterDuty=true;
+        return false;
+      },{pedestrianGoal:n=>Math.min(7,4+n)});
+      a.audio.play=play;return clips;
+    })()`);
+    check('one reward per duty without a pause cue on handover',cues.join()==='reward,reward,reward');
+    await wait('document.querySelector(".results")');
+    check('three complete live duties award one uniform and one bonus per duty',await evaluate('__traffino.game.reason==="relieved"&&__traffino.reward.periods===3&&__traffino.reward.streakBonus===36&&__traffino.progress.data.cosmetics.includes("parade")&&document.querySelector(".pay-slip").textContent.includes("◈ 36")'));
+    await sleep(350);await shot('series-result','webp');
+    const balance=await evaluate('__traffino.progress.data.coins');
+    await click('.payout [data-action=progress]');await click('[data-action=buy][data-value=parade]');
+    check('award equips without charging the wallet',await evaluate('__traffino.progress.data.coins')===balance);
+    await sleep(340);await shot('parade-unlocked','webp');
+    await cdp('Page.reload');await wait('window.__traffino&&document.querySelector(".hero")');
+    check('issued uniform and original amount survive reload',await evaluate(`__traffino.progress.data.selectedCosmetic==="parade"&&__traffino.progress.data.journal[0].reason==="relieved"&&__traffino.progress.data.coins===${balance}`));
+    await evaluate('document.querySelector(".debug-panel").hidden=true;__traffino.view.reducedMotion=true');
+    await click('[data-action=progress]');await click('[data-action=visit][data-value=garden]');
+    await evaluate('__traffino.photoSetting("subject",1);__traffino.photoSetting("angle",__traffino.view.heroAngle-.22);__traffino.photoSetting("zoom",10);__traffino.action("hidePhoto")');
+    await waitForCamera('__traffino.view.photoSubject==="officer"');await sleep(310);
+    check('dress uniform uses the decorated body and hat',await evaluate('(()=>{const v=__traffino.view;return v.uniformLimbs.body.geometry===v.paradeParts.body&&v.face.geometry===v.paradeParts.head&&v.paradeParts.body.attributes.position.count>v.officerParts.body.attributes.position.count})()'));
+    await shot('parade-officer','webp');
+    const portrait=await evaluate(`(()=>{
+      const v=__traffino.view,p=document.createElement('canvas'),s=v.canvas.height*.45;
+      p.width=p.height=240;
+      const camera=v.camera.clone(),scene=new v.scene.constructor(),fill=v.fill.clone();
+      fill.position.copy(camera.position);fill.intensity=1.6;
+      scene.add(v.character.clone(),v.hemi.clone(),fill);
+      v.renderer.render(scene,camera);
+      p.getContext('2d').drawImage(v.canvas,(v.canvas.width-s)/2,v.canvas.height*.13,s,s,0,0,240,240);
+      return p.toDataURL('image/webp',.94);
+    })()`);
+    await writeFile('artifacts/parade.webp',Buffer.from(portrait.split(',')[1],'base64'));
+    await key('Escape');await click('[data-action=buy][data-value=classic]');await click('[data-action=visit][data-value=harbor]');
+    await waitForCamera('__traffino.view.map.id==="harbor"');
+    check('standard uniform restored after remounting the town',await evaluate('__traffino.view.face.geometry===__traffino.view.officerParts.head'));
+    check('series clean console',!errors.length);console.log('Duty streak PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--tour')){
     await wait('window.__traffino');
     const before=await evaluate('document.querySelector(".debug-panel").hidden=true;JSON.stringify(__traffino.progress.data)');

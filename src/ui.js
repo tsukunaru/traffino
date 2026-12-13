@@ -1,7 +1,7 @@
-import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, CONTRACTS, BALANCE as B, SAILINGS, FAIR, timetableQuota, timetable } from './config.js';
+import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, STREAK, CONTRACTS, BALANCE as B, SAILINGS, FAIR, timetableQuota, timetable } from './config.js';
 import { ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, insideWorkZone } from './highway.js';
 import { MUSIC } from './sound.js';
-import { medalGaps } from './systems.js';
+import { medalGaps, storyGoalMet } from './systems.js';
 import { translator } from './i18n.js';
 // Row-major positions in the two painted 4 × 4 sheets.
 const art={
@@ -41,7 +41,7 @@ export class UI {
     this.hudRefs=null;
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
-    else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1><p>${t('pauseHint')}</p>${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
+    else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1>${this.dutyPanel()}${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
     else if(a.screen==='photo'){this.root.innerHTML=this.photo();if(a.tour)this.updateTourMotion();}
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
@@ -56,6 +56,22 @@ export class UI {
     if(a.progress.dirty&&a.screen!=='results'&&this.root.querySelector('.panel'))this.root.querySelector('.panel').insertAdjacentHTML('beforeend',this.button(t('retrySave'),'retrySave'));
     this.root.querySelector('h1')?.setAttribute('tabindex','-1');
     if(!['gameplay','photo','menu'].includes(a.screen))this.root.querySelector('h1')?.focus({preventScroll:true});
+  }
+  dutyPanel(){
+    const a=this.app,g=a.game,p=a.progress,t=this.t;
+    if(Number.isFinite(g.duration))return `<p>${t('pauseHint')}</p>`;
+    const duty=g.dutyRecord(),target=p.streakGoal,left=Math.max(0,Math.ceil(duty.number*SERVICE.dutySeconds-g.elapsed));
+    const title=duty.collisions?t('brokenStreak'):p.streakPay(duty)?t('streakReady'):t('noCrashes');
+    return `<section class="duty-panel">
+      <header>${icon('ledger')}${t('shift')} ${duty.number}<b>${clock(left)}</b></header>
+      <div>${t('baseQuota')}<b>${duty.passed}/${g.assignment.goal} · ${this.objectives(g.assignment,duty)}</b></div>
+      <div>${t('streak')} ×${p.streak+1}<b>${duty.passed}/${target.cars} · ${t('pedestrians')} ${duty.pedestrians}/${target.people}</b></div>
+      <div class="streak-award">${title}<b>+${duty.collisions?0:target.bonus} ◈</b></div>
+      <small>${t('banked')} ${p.payroll.coins} ◈${p.data.cosmetics.includes('parade')?'':' · '+t('parade')+' '+p.streak+'/'+STREAK.length}</small>
+    </section>
+    <button class="handover" data-action="handover" aria-keyshortcuts="F" aria-pressed="${g.finishAfterDuty}">
+      ${icon(g.finishAfterDuty?'check':'clock')}<span>${t(g.finishAfterDuty?'cancelHandover':'handOverAtBell')}</span><kbd>F</kbd>
+    </button>`;
   }
   updateTourMotion(){
     const playing=this.app.tour.liveTour,button=this.root.querySelector('[data-action=tourMotion]');
@@ -94,7 +110,7 @@ export class UI {
       <h1 class="street-sign">Traffino</h1>
       <p class="invitation">${invitation}</p>
       ${this.button(t(next<0?'repeatFinal':next?'continue':'start'),'continue','','primary start',false,'play')}
-      <div class="mode-grid">${modes.map(([id,open,image,shift])=>`<button class="mode-tile" data-action="play" data-value="${id}" ${open?'':`disabled title="${t('unlock'+id[0].toUpperCase()+id.slice(1))}"`}>
+      <div class="mode-grid">${modes.map(([id,open,image,shift])=>`<button class="mode-tile" data-action="play" data-value="${id}" ${open?`title="${t(id+'Desc')}"`:`disabled title="${t('unlock'+id[0].toUpperCase()+id.slice(1))}"`}>
         ${icon(image)}<span>${t(id)}</span>${open?'':`<small>${icon('lock')}<span>${t('afterShift')} ${shift}</span></small>`}</button>`).join('')}</div>
     </section>
     <nav class="menu-bottom">${['story','dispatch','collection','challenges','progress'].map(key=>this.button(t(key==='story'?'shifts':key==='dispatch'?'highway':key),key,'','',false,key)).join('')}</nav>
@@ -163,7 +179,7 @@ export class UI {
       <div class="gesture-hint"><strong id="gesture-title"></strong><span id="gesture-tip"></span></div>
     </footer><aside id="mentor" class="mentor-note"><img class="mentor-thumb" src="./assets/miro-portrait.jpg" width="56" height="62" alt=""><div class="radio-copy"><small>${t('miroName')} <b></b></small><div role="status" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div></div></aside><div class="orientation-note">${t('orientation')}</div>`;}
   cacheHUD() {
-    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','mentor','detour','gesture-title','gesture-tip'])this.hudRefs[id]=this.root.querySelector('#'+id);
+    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','hud-objectives','mentor','detour','gesture-title','gesture-tip'])this.hudRefs[id]=this.root.querySelector('#'+id);
     const call=this.hudRefs['emergency-banner'];
     this.crewCall={name:call.querySelector('strong'),route:call.querySelector('span'),clock:call.querySelector('[role=timer]')};
     this.roadRefs=DIRS.map((_,i)=>{const button=this.root.querySelector('#road-'+i);return {button,order:button.querySelector('.order-tag'),queue:button.querySelector('.queue-count'),turn:button.querySelector('.turn-arrow'),jam:button.querySelector('.jam-count'),ped:this.root.querySelector('#ped-'+i)};});
@@ -175,15 +191,22 @@ export class UI {
     r['hud-pay'].textContent=t('estimate')+' ◈ '+this.app.progress.wages(duty);
     const remaining=Math.max(0,Math.ceil((finite?g.duration:g.duty.number*SERVICE.dutySeconds)-g.elapsed));
     r['hud-time'].textContent=clock(remaining);
-    r['hud-phase'].textContent=!finite?t('shift')+' '+duty.number:t(g.timeOfDay<.2||g.timeOfDay>.86?'night':g.timeOfDay<.48?'morning':g.timeOfDay<.72?'afternoon':'evening');
-    r['hud-goal'].textContent=`${t('goalLabel')}: ${duty.passed}/${g.level?.goal??(finite?SERVICE.rushGoal:SERVICE.dutyGoal)} · `+`${t('lives')}: ${g.stats.collisions}/${g.mode==='hardcore'?1:3}`;
-    const objectiveNode=this.root.querySelector('#hud-objectives');if(objectiveNode)objectiveNode.textContent=this.objectives(g.level,g.stats);
-    if (g.circuit && objectiveNode) {
-      const missing = g.directions.filter(d => !g.circuit.has(d)).map(d => t(DIRS[d]));
-      objectiveNode.textContent = g.circuit.size
-        ? t('circuitNext')+' · '+missing.join(', ')
-        : t('circuitHint')+' · +'+B.circuitBonus;
+    r['hud-phase'].textContent=!finite?(g.finishAfterDuty?t('untilHandover'):t('shift')+' '+duty.number):t(g.timeOfDay<.2||g.timeOfDay>.86?'night':g.timeOfDay<.48?'morning':g.timeOfDay<.72?'afternoon':'evening');
+    const stats=finite?g.stats:duty,met=storyGoalMet(stats,g.assignment),due=!met&&remaining<=20;
+    const goal=r['hud-goal'];
+    goal.parentNode.classList.toggle('met',met);
+    goal.parentNode.classList.toggle('due',due);
+    goal.textContent=`${met?'✓ ':due?'! ':''}${t('goalLabel')}: ${duty.passed}/${g.assignment.goal} · ${t('lives')}: ${g.stats.collisions}/${g.mode==='hardcore'?1:3}`;
+    let objectives=this.objectives(g.assignment,stats);
+    if(g.circuit){
+      const missing=g.directions.filter(d=>!g.circuit.has(d)).map(d=>t(DIRS[d]).slice(0,1));
+      objectives+=' · '+(g.circuit.size?t('circuitNext')+' '+missing.join(' '):t('circuitHint'));
+    }else if(!finite&&met&&!duty.collisions){
+      const p=this.app.progress,target=p.streakGoal;
+      const counts=duty.passed+'/'+target.cars+' '+t('carShort')+' · '+duty.pedestrians+'/'+target.people+' '+t('personShort');
+      objectives=(p.streakPay(duty)?t('streakReady'):t('streak')+' · '+counts)+' +'+target.bonus+' ◈';
     }
+    r['hud-objectives'].textContent=objectives;
     const event=g.event?.phase==='scheduled'?null:g.event, runner=g.vehicles.find(car=>car.active&&car.runnerAt!==null&&car.s<car.route.exitS),
       wreck=g.vehicles.find(car=>car.active&&car.crashLeft>0);
     const banner=r['event-banner'],emergency=g.urgentVehicle;
@@ -194,6 +217,10 @@ export class UI {
     if(runner) message=t(DIRS[runner.direction])+' · '+(runner.committed?t('runnerCrossing'):t('runnerStop')+' · '+Math.max(0,Math.ceil(runner.runnerAt-g.time))+t('seconds'));
     else if(wreck) message=t('wreckClearing')+' · '+t(DIRS[wreck.direction])+' · '+Math.ceil(wreck.crashLeft)+t('seconds');
     else if(event) message=t(event.phase==='warning'?'eventSoon':'eventActive')+' · '+t(event.kind)+' · '+t(DIRS[event.direction])+' · '+(event.phase==='clearing'?t('siteClearing'):Math.ceil(event.remaining)+t('seconds'));
+    else if(g.platoon){
+      const wave=g.platoon,seconds=Math.max(0,Math.ceil(wave.at-g.elapsed));
+      message=t(DIRS[wave.direction])+' · '+t('inboundGroup')+' · '+(seconds?seconds+' '+t('seconds'):'×'+wave.left);
+    }
     else if(g.tram){
       const car=g.tram,order=g.orders[car.trip+Number(car.phase==='leaving')];
       const key=this.app.padButtons?'X':'R';
@@ -278,6 +305,10 @@ export class UI {
     }
     const aim=v.aim,d=aim?.direction;
     let title=t('gestureIdle'),tip=t('gestureHelp');
+    if(g.platoon){title=t('inboundGroup');tip=t('waveHint');}
+    else if(!finite&&duty.pedestrians<g.assignment.objectives[0].target&&g.waitingPeople.some(Boolean)){
+      title=t('pedButton');tip=t('crossHint');
+    }
     if(g.map.lift){
       title=t(g.highway.resume?'prepareRoad':g.highway.calling?'callLift':'twoGreens');
       tip=t(g.highway.resume?'prepareHint':g.highway.calling?'liftHint':'twoGreensHint').replace('{key}',this.app.padButtons?'X':'R');
@@ -331,15 +362,16 @@ export class UI {
       el.queue.textContent=q.count>0?String(q.count)+(waitTime?' · ◷ '+waitTime+t('seconds'):''):'';
       const lane=g.lanes[d], first=lane.findIndex(car=>car.active&&!car.committed);
       const marked=g.orders&&g.mode!=='nightRun'&&lane.find(car=>car.active&&!car.committed&&car.order?.status==='enroute')?.order;
-      el.order.hidden=!marked;
-      el.order.textContent=marked?.sailing?SAILINGS[marked.sailing].mark:'◆';
+      const wave=g.platoon?.direction===d;
+      el.order.hidden=!marked&&!wave;
+      el.order.textContent=wave?'»':marked?.sailing?SAILINGS[marked.sailing].mark:'◆';
       const lead=lane[first], next=first>=0 && this.app.progress.hasSkill('board') && lane.find((car,index)=>index>first&&car.active&&!car.committed);
       const arrows=['↑','↰','↱'];
       el.turn.textContent=g.highway?'':(lead?arrows[lead.turn]:'')+(next?' › '+arrows[next.turn]:'');
       const held=q.jam>0&&g.queueHeld(d);
       el.jam.textContent=q.jam>0?(held?'Ⅱ ':'! ')+Math.max(0,Math.ceil(g.jamLimit-q.jam)):danger?'!':'';
       const turns=['turnStraight','turnLeft','turnRight'];
-      const label=[t(DIRS[d]),state,priority&&t(emergency.kind),!el.order.hidden&&t('scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
+      const label=[t(DIRS[d]),state,priority&&t(emergency.kind),!el.order.hidden&&t(wave?'inboundGroup':'scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
       const action=t(pending?'cancelGreen':g.signals[d]?'closeLane':'openLane');
       const manifest=marked?.sailing?' · '+t(marked.sailing):'';
       el.button.setAttribute('aria-label',label+manifest+' · '+action);el.button.title=label+manifest+' · '+action;
@@ -425,10 +457,11 @@ export class UI {
     const g=this.app.game,t=this.t;
     let rows='',line='';
     if(g.reason==='goal'){
-      const goals=[{stat:'passed',target:g.level?.goal??SERVICE.rushGoal},...(g.level?.objectives??[])];
-      const missed=goals.find(o=>o.stat!=='passed'&&g.stats[o.stat]<o.target)?.stat??'passed';
+      const goals=[{stat:'passed',target:g.assignment.goal},...(g.assignment.objectives??[])];
+      const stats=Number.isFinite(g.duration)?g.stats:g.dutyRecord();
+      const missed=goals.find(o=>o.stat!=='passed'&&stats[o.stat]<o.target)?.stat??'passed';
       rows='<ul class="review-quotas">'+goals.map(({stat,target})=>{
-        const n=g.stats[stat]??0,met=n>=target;
+        const n=stats[stat]??0,met=n>=target;
         return `<li class="${met?'met':'short'}"><span aria-hidden="true">${met?'✓':'−'}</span><span>${t(stat==='passed'?'vehicles':stat)}</span><b>${n} / ${target}</b></li>`;
       }).join('')+'</ul>';
       line=t('coach_'+(g.mode==='fairRun'&&missed==='onSchedule'?'fair':g.tram&&missed==='onSchedule'?'tram':SAILINGS[missed]?'cargo':['northConvoy','southConvoy'].includes(missed)?'convoy':missed));
@@ -472,7 +505,7 @@ export class UI {
       [t('earnedPay')+' · '+r.paidCars+' × '+r.rate,r.paidCars*r.rate],
       [t('skill_dividend'),r.premium],[t('shiftBonus')+(r.periods>1?' × '+r.periods:''),r.completion],
       [t('medalPay'),r.medalBonus],[t('contractFee'),r.fee],[t('skill_cleanPay'),r.clean],
-      [t('skill_volume'),r.plan],[t('perfectRiver'),r.perfect]
+      [t('skill_volume'),r.plan],[t('perfectRiver'),r.perfect],[t('streak')+' · '+t('best')+' ×'+r.bestStreak,r.streakBonus]
     ];
     return `<section class="pay-slip"><h3>${icon('coin')}${t('payTitle')} <small>№ ${r.number}</small></h3>
       <dl>${rows.filter(([,value])=>value).map(([label,value])=>`<div><dt>${label}</dt><dd>◈ ${value}</dd></div>`).join('')}
@@ -506,7 +539,7 @@ export class UI {
     const actions=`<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t(review?'retryShift':'retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>`;
     const firstChoices=r.periods&&!a.progress.data.career.goal&&!a.progress.grade&&!a.progress.data.career.learned.length?TRAINING.filter(s=>!s.requires.length&&a.progress.canLearn(s)):[];
     const score=`<div class="result-best">${r.previousBest?t('previousScore')+' · '+r.previousBest:t('firstScore')}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow',this.measure('maxFlow',s.maxFlow)],['averageWait',this.measure('averageWait',s.averageWait)],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div>`;
-    const heading=`${icon(g.reason==='complete'?'trophy':g.reason==='quit'?'board':'beacon')}<div><span class="eyebrow">${t('results')} · ${t(r.job)}</span><h1>${t(g.reason)}</h1></div>
+    const heading=`${icon(['complete','relieved'].includes(g.reason)?'trophy':g.reason==='quit'?'board':'beacon')}<div><span class="eyebrow">${t('results')} · ${t(r.job)}</span><h1>${t(g.reason)}</h1></div>
       ${r.medal?`<div class="result-medal medal-${r.medal}">${'★'.repeat(r.medal)} <span>${t(['','bronze','silver','gold'][r.medal])}</span></div>`:''}`;
     const pay=`<div class="payout">${this.paySlip(r)}
       ${this.button(t('readyToEquip')+' · '+a.progress.data.coins+' ◈','progress','','',false,'ledger')}</div>`;
@@ -575,7 +608,12 @@ export class UI {
   }
   progress() {
     const a=this.app,s=a.progress.data,t=this.t,rank=a.progress.rank;
-    return `${this.station()}${this.journal()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid districts">${INTERSECTIONS.map(m=>`<article><button class="postcard" data-action="visit" data-value="${m.id}" aria-label="${t('visit')} · ${t(m.id)}"><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><span>${icon('camera')}${t('visit')}</span></button><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p><div class="choice-grid cosmetics">${COSMETICS.map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights','sailings','alongside','boarded'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
+    const earned=s.cosmetics.includes('parade'),worn=s.selectedCosmetic==='parade';
+    const award=`<article class="uniform-award"><img src="./assets/parade.webp" width="100" height="100" alt="">
+      <div><h3>${t('parade')}</h3><span>${t(earned?'earnedUniform':'earnUniform')}</span>
+      <small>${t('bestStreak')} · ${s.totals.bestStreak??0}</small></div>
+      ${earned?this.button(t(worn?'selected':'select'),'buy','parade','',worn):icon('lock')}</article>`;
+    return `${this.station()}${this.journal()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid districts">${INTERSECTIONS.map(m=>`<article><button class="postcard" data-action="visit" data-value="${m.id}" aria-label="${t('visit')} · ${t(m.id)}"><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><span>${icon('camera')}${t('visit')}</span></button><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p>${award}<div class="choice-grid cosmetics">${COSMETICS.filter(c=>c.cost!==undefined).map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights','sailings','alongside','boarded'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
   }
   settings() {
     const t=this.t,s=this.app.progress.data.settings;return `<div class="settings-list">

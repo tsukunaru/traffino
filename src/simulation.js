@@ -1,4 +1,4 @@
-import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, TRAM, FAIR, SCHOOL_PATH, HOIST_SECONDS, timetable } from './config.js';
+import { BALANCE as B, VEHICLES, STORY, INTERSECTIONS, CONTRACTS, EVENTS, SERVICE, DUTY, RUSH, TRAM, FAIR, SCHOOL_PATH, HOIST_SECONDS, timetable } from './config.js';
 import { makeRoutes, conflictMatrix, sample, overlaps, rotate } from './routes.js';
 import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from './systems.js';
 
@@ -28,7 +28,8 @@ export class Simulation {
     this.jamLimit=(mode==='hardcore'?B.hardJamGrace:B.jamGrace)+(skills.includes('reserve')?SERVICE.jamSeconds:0);
     this.flowDecay=B.flowDecay*(skills.includes('rhythm')?1-SERVICE.flowRetention:1);
     this.priorityBoost=skills.includes('priority')?SERVICE.priorityAcceleration:0;
-    this.duty = { number: 1, passed: 0, promptPasses: 0, collisions:0 };
+    this.duty = { number: 1, passed: 0, promptPasses: 0, collisions:0, pedestrians:0 };
+    this.finishAfterDuty=false;
     this.routes=makeRoutes(map); this.conflicts=conflictMatrix(this.routes);
     this.directions=map.directions??[0,1,2,3];this.routesByDirection=this.directions.map(d=>this.routes.filter(r=>r.direction===d));
     this.vehicles=Array.from({length:B.capacity}, (_,id)=>({ id, active:false, x:0,z:0,dx:0,dz:1 }));
@@ -44,6 +45,8 @@ export class Simulation {
     this.densityScale=1; this.invulnerable=false; this.guaranteed=false;
     this.stats={score:0,playTime:0,day:1,passed:0,cars:0,buses:0,emergencyPassed:0,emergencyFailed:0,pedestrians:0,collisions:0,jams:0,maxFlow:1,averageWait:0,totalWait:0,longestWait:0,longestQueue:0,rushHours:0,eventsCompleted:0,nights:0,cleanShifts:0};
     this.level=mode==='story'?STORY[shift]:mode==='highway'?(this.contract??ROAD_DUTY):this.contract; this.duration=this.level?.duration??(mode==='rush'?B.rushDuration:Infinity);
+    this.assignment=this.level??(mode==='rush'?RUSH:DUTY);
+    this.nextWave=!this.level||mode==='story'&&shift>0?(shift===1?25:18):Infinity;
     if(this.level?.objectives?.some(o=>o.stat==='pedestrians'))this.waitingPeople[1]=3;
     if(mode==='tramRun'){
       const terminal=map.extent-TRAM.length/2-.35;
@@ -290,12 +293,15 @@ export class Simulation {
     this.flow=clamp(this.flow-dt*this.flowDecay*(bad?5:1),1,B.flowMax);
     this.stats.maxFlow=Math.max(this.stats.maxFlow,this.flow);
     if (this.elapsed >= this.duration) {
-      const met = this.level ? storyGoalMet(this.stats,this.level) : this.stats.passed >= SERVICE.rushGoal;
+      const met=storyGoalMet(this.stats,this.assignment);
       this.end(met ? 'complete' : 'goal');
     } else if (!Number.isFinite(this.duration) && this.elapsed >= this.duty.number * SERVICE.dutySeconds) {
-      const record = this.dutyRecord();
-      this.duty = { number:record.number+1, passed:this.stats.passed, promptPasses:this.stats.promptPasses, collisions:this.stats.collisions };
-      this.emit('dutyClosed', record);
+      const record=this.dutyRecord(),qualified=storyGoalMet(record,DUTY);
+      if(qualified&&!record.collisions)this.stats.cleanShifts++;
+      this.emit('dutyClosed',record);
+      if(this.finishAfterDuty){this.end(qualified?'relieved':'goal');return;}
+      this.duty={number:record.number+1,passed:this.stats.passed,promptPasses:this.stats.promptPasses,
+        collisions:this.stats.collisions,pedestrians:this.stats.pedestrians};
     }
   }
 
@@ -309,7 +315,7 @@ export class Simulation {
   }
 
   dutyRecord() {
-    return { number:this.duty.number, passed:this.stats.passed-this.duty.passed,
+    return { number:this.duty.number, passed:this.stats.passed-this.duty.passed, pedestrians:this.stats.pedestrians-this.duty.pedestrians,
       promptPasses:this.stats.promptPasses-this.duty.promptPasses, collisions:this.stats.collisions-this.duty.collisions };
   }
 
@@ -435,7 +441,12 @@ export class Simulation {
       this.stats.longestQueue=Math.max(this.stats.longestQueue,q.count);
       const critical=Math.min(B.jamLength,(this.map.extent-this.map.entry-B.stopMargin)*.83);
       if(q.length>=critical&&this.queueHeld(d))continue;
-      if(q.length>=critical) { if(q.jam===0){this.stats.jams++;this.emit('jam',{direction:d});}q.jam+=dt; }
+      if(q.length>=critical) {
+        if(q.jam===0)this.emit('jam',{direction:d});
+        // Signal immediately, but only count a jam that lasts a full second against gold.
+        if(q.jam<1&&q.jam+dt>=1)this.stats.jams++;
+        q.jam+=dt;
+      }
       else {if(q.jam>0)this.emit('jamResolved',{direction:d});q.jam=0;}
       if(q.jam>=this.jamLimit&&!this.invulnerable){this.jamDirection=d;this.end('jam');return;}
     }
@@ -621,13 +632,30 @@ export class Simulation {
   }
 
   updateDirector(dt) {
-    if(this.level&&this.elapsed>this.duration-12)return; // Finish by draining the final wave.
+    if(this.level&&this.elapsed>this.duration-12){this.platoon=null;return;} // Finish by draining the final wave.
+    // A neighbouring light releases a short queue. Other approaches keep their normal traffic.
+    if(this.elapsed>=this.nextWave-4&&this.elapsed<=this.duration-20&&!this.event&&!this.platoon){
+      const direction=(this.seed%4+this.duty.number+Math.floor(this.nextWave/20))&3;
+      this.platoon={direction,at:this.elapsed+4,next:this.elapsed+4,left:3};
+      this.nextWave=this.elapsed+(this.mode==='rush'?24:this.mode==='story'?34:Math.max(24,34-this.day*2));
+    }
+    const group=this.platoon;
+    if(group&&this.elapsed>=group.next){
+      const car=this.spawn(group.direction,group.left===2?'taxi':'car',group.left===1?1:0);
+      if(car)group.left--;
+      group.next=this.elapsed+(car?1.65:.35);
+      if(!group.left||this.elapsed>=group.at+7)this.platoon=null;
+    }
     this.spawnClock-=dt;
     if(this.spawnClock<=0) {
       const density=(this.level?.density??this.profile().density)*this.densityScale;
       this.spawnClock=1/Math.max(.05,density)*(.8+this.rng()*.4);
       let d=this.directions[Math.floor(this.rng()*this.directions.length)],kind;
       if(this.shift===0&&this.mode==='story'&&this.tutorial<4)d=1;
+      if(group&&this.elapsed>=group.at){
+        this.spawnClock*=1.8;
+        if(group.direction===d)d=(d+2)%4;
+      }
       if(this.event?.phase==='active'&&['surge','delivery'].includes(this.event.kind)) { d=this.event.direction;this.spawnClock*=.6;if(this.event.kind==='delivery')kind='van'; }
       const forced=this.forcedQueue[0];
       if(forced) {d=forced.direction;kind=forced.kind;}
@@ -641,8 +669,13 @@ export class Simulation {
       this.guaranteed=true;
       if(this.shift===3)this.forcedQueue.push({direction:1,kind:'bus'},{direction:3,kind:'truck'});
       if(this.level.objectives?.some(o=>o.stat==='emergencyPassed'))this.forcedQueue.push({direction:2,kind:'ambulance'});
-      if(this.shift===5)this.waitingPeople[1]+=3;
       if(this.shift===7)this.forcedQueue.push({direction:3,kind:'reckless'});
+    }
+    if(this.mode==='story'&&!this.secondCall&&this.elapsed>=this.duration*.53){
+      this.secondCall=true;
+      if(this.shift===3)this.forcedQueue.push({direction:0,kind:'bus'});
+      if(this.shift===5||this.shift===7)this.waitingPeople[3]=Math.min(16,this.waitingPeople[3]+3);
+      if(this.level.objectives?.some(o=>o.stat==='emergencyPassed'))this.forcedQueue.push({direction:3,kind:'firetruck'});
     }
     if(this.level?.pedestrians||!this.level) {
       this.pedClock-=dt;
@@ -650,7 +683,7 @@ export class Simulation {
     }
     if(this.level?.events||!this.level) {
       this.eventClock-=dt;
-      if(this.eventClock<=0&&!this.event){this.eventClock=B.eventInterval/this.profile().events+this.rng()*15;this.triggerEvent(undefined,undefined,true);}
+      if(this.eventClock<=0&&!this.event&&!this.platoon){this.eventClock=B.eventInterval/this.profile().events+this.rng()*15;this.triggerEvent(undefined,undefined,true);}
     }
   }
 

@@ -100,7 +100,7 @@ class App {
     this.view.previewBridge=Boolean(this.riverPreview);
     const visible=this.visibleGame(screen);
     if(visible&&this.view.boundGame!==visible){this.view.setMap(visible.map);this.view.bind(visible);}
-    if(['brief','progress','postView','results','incident','photo'].includes(screen))this.ui?.toastElement.classList.remove('show');
+    if(['brief','progress','postView','results','incident','photo','paused'].includes(screen))this.ui?.toastElement.classList.remove('show');
     this.screen=screen;this.pause.set('screen',screen!=='gameplay');this.syncActivity();this.ui?.render();
     this.view.controlling=screen==='gameplay';
     if(screen==='gameplay'){
@@ -150,8 +150,10 @@ class App {
     if(name==='vehiclePassed')this.progress.passed(data);
     if(name==='dutyClosed') {
       this.progress.sync(this.game.stats,this.game.mode,false);
-      const coins=this.progress.closeDuty(data);
-      if(this.progress.dirty)this.ui.toast('saveUnavailable');else this.ui.toastText(coins ? this.ui.t('periodBanked')+' · +'+coins+' ◈' : this.ui.t('dutyMissed'));
+      const before=this.progress.data.cosmetics.includes('parade'),coins=this.progress.closeDuty(data),t=this.ui.t;
+      if(!before&&this.progress.data.cosmetics.includes('parade'))this.game.earnedParade=true;
+      const title=this.progress.streak?t('streak')+' ×'+this.progress.streak:t('periodBanked');
+      if(this.progress.dirty)this.ui.toast('saveUnavailable');else this.ui.toastText(coins?title+' · +'+coins+' ◈':t('dutyMissed'));
       if(coins)this.audio.event('reward');
     }
     if(name==='emergencyFailed')this.ui?.toast('emergencyFailed');
@@ -170,7 +172,7 @@ class App {
     if(name==='ended') {
       this.reward=this.progress.finish(this.game);this.isBest=this.reward.score>this.reward.previousBest;
       const s=this.progress.data,t=this.ui.t,start=this.runStart;
-      this.unlocks=[];if(this.progress.rank>start.rank)this.unlocks.push(t('rankUp')+': '+t('rank'+this.progress.rank));
+      this.unlocks=this.game.earnedParade?[t('unlocked')+' · '+t('parade')]:[];if(this.progress.rank>start.rank)this.unlocks.push(t('rankUp')+': '+t('rank'+this.progress.rank));
       for(const [i,key] of [[0,'endless'],[3,'rush'],[4,'nightRun'],[7,'hardcore']])if(!start.story[i]&&s.story[i])this.unlocks.push(t('unlocked')+': '+t(key));
       for(const map of INTERSECTIONS)if(start.reputation<map.unlock&&s.reputation>=map.unlock)this.unlocks.push(t('unlocked')+': '+t(map.id));
       if(!start.story[0]&&s.story[0])this.unlocks.push(t('unlocked')+': '+t('contracts'));
@@ -285,6 +287,13 @@ class App {
     else if(name==='menu'){this.game=null;this.view.setMap(this.demo.map);this.view.bind(this.demo);this.show('menu');}
     else if(name==='pause'){this.autoResume=false;this.show('paused');this.saveSession();}
     else if(name==='resume'){this.autoResume=false;if(![...this.pause.reasons].some(r=>r!=='screen'))this.show('gameplay');}
+    else if(name==='handover'&&['gameplay','paused'].includes(this.screen)&&!Number.isFinite(this.game.duration)){
+      this.game.finishAfterDuty=!this.game.finishAfterDuty;
+      if(this.screen==='paused'){
+        this.ui.render();
+        this.ui.root.querySelector('[data-action=handover]').focus({preventScroll:true});
+      }else this.ui.toast(this.game.finishAfterDuty?'handoverSet':'stayOnDuty');
+    }
     else if(name==='finish')this.ui.confirm(t('finishConfirm'),'confirmFinish',t('confirm'));
     else if(name==='confirmFinish')this.game.end('quit');
     else if(name==='cancelConfirm')this.ui.dismissConfirm();
@@ -403,6 +412,9 @@ class App {
       if(e.code==='Space')this.action('watch');
       else this.replay.seek(this.replay.cursor+(e.code==='ArrowLeft'?-1:1)*.25/B.step);
       return;
+    }
+    if(e.code==='KeyF'&&!e.ctrlKey&&['gameplay','paused'].includes(this.screen)&&!Number.isFinite(this.game.duration)){
+      e.preventDefault();this.action('handover');return;
     }
     if(this.screen!=='gameplay'||this.pause.paused)return;
     if(e.code==='Enter'&&e.target.matches('[tabindex="0"][data-action]')){e.preventDefault();e.target.click();return;}

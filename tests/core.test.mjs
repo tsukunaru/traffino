@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../src/simulation.js';
 import { makeRoutes, conflictMatrix, sample, overlaps } from '../src/routes.js';
-import { INTERSECTIONS, BALANCE as B, VEHICLES, STORY } from '../src/config.js';
+import { INTERSECTIONS, BALANCE as B, VEHICLES, STORY, TRAINING } from '../src/config.js';
 import { difficulty, flowAfter, passScore, medalFor, medalGaps, PauseState, InputCommands } from '../src/systems.js';
 import { freshSave, parseSave, selectSave, Progress, SAVE_KEY } from '../src/progress.js';
 import { strings } from '../src/i18n.js';
@@ -183,15 +183,55 @@ test('a warned runner can be held at red or can cause a real crossing collision'
 });
 
 // A deliberately conservative player bot: inspect only public game state, clear an approach,
-// wait for the crossing to empty, then choose the largest / oldest queue. No invulnerability.
-test('all eight story shifts are finishable through normal commands',()=>{
-  for(let shift=0;shift<8;shift++) {
-    const g=new Simulation({mode:'story',shift});playBot(g);
-    assert.equal(g.reason,'complete',`shift ${shift+1}: ${JSON.stringify(g.stats)} ${JSON.stringify(g.event)} ${JSON.stringify(g.queues)} ${JSON.stringify(g.vehicles.filter(v=>v.active).map(v=>[v.kind,v.direction,v.turn,v.s,v.state]))}`);assert.ok(medalFor(g.stats,shift)>0);
+test('a blind four-second rotation fails after the lesson on every district',()=>{
+  for(const map of INTERSECTIONS){
+    const g=new Simulation({mode:'story',shift:1,map});
+    let last=-1;
+    while(g.running&&g.elapsed<=g.duration){
+      const direction=Math.floor(g.elapsed/4)%4;
+      if(direction!==last)g.command({type:'direct',direction});
+      last=direction;
+      g.tick();
+    }
+    assert.equal(g.reason,'jam',map.id);
   }
 });
+
+// Wait for the crossing to empty, then choose the largest / oldest queue. No invulnerability.
+test('all eight story shifts are finishable through normal commands in each district',()=>{
+  for(const map of INTERSECTIONS)for(let shift=0;shift<STORY.length;shift++) {
+    const g=new Simulation({mode:'story',shift,map});playBot(g);
+    assert.equal(g.reason,'complete',`${map.id} shift ${shift+1}: ${JSON.stringify(g.stats)} ${JSON.stringify(g.event)} ${JSON.stringify(g.queues)} ${JSON.stringify(g.vehicles.filter(v=>v.active).map(v=>[v.kind,v.direction,v.turn,v.s,v.state]))}`);assert.ok(medalFor(g.stats,shift)>0);
+  }
+});
+test('each story gold medal is reachable with earned talents and ordinary signals',()=>{
+  // Different signal cadences and crossing windows, with the regular traffic director running.
+  const routes=[[12,0],[12,0],[22,0],[12,0],[12,0],[12,82],[22,60],[12,44]];
+  const skills=TRAINING.map(t=>t.id);
+  for(let shift=0;shift<STORY.length;shift++){
+    const g=new Simulation({mode:'story',shift,skills});
+    const [decisionTicks,crossAfter]=routes[shift];
+    playBot(g,undefined,{decisionTicks,pedestrianGoal:()=>g.elapsed<crossAfter?0:undefined});
+    assert.equal(g.reason,'complete');
+    assert.equal(medalFor(g.stats,shift),3,`shift ${shift+1} ${JSON.stringify(medalGaps(g.stats,shift,3))}`);
+  }
+});
+
+test('queue alarms are immediate and only sustained jams count against gold',()=>{
+  const alarms=[],g=isolated({emit:name=>alarms.push(name)});
+  const lane=g.lanes[0];
+  const car={active:true,held:true,speed:0,length:4,wait:2};
+  lane.push(car,car,car);
+  g.updateQueues(.75);
+  assert.deepEqual(alarms,['jam']);assert.equal(g.stats.jams,0);
+  lane.pop();g.updateQueues(.25);
+  lane.push(car);g.updateQueues(.75);g.updateQueues(.25);g.updateQueues(.5);
+  assert.equal(g.stats.jams,1);assert.equal(g.queues[0].jam,1.5);
+  assert.deepEqual(alarms,['jam','jamResolved','jam']);
+});
+
 test('rush hour can be completed at full configured traffic density',()=>{
-  const g=new Simulation({mode:'rush',seed:1007});playBot(g);assert.equal(g.reason,'complete');assert.ok(g.stats.passed>35);assert.equal(g.stats.collisions,0);
+  const g=new Simulation({mode:'rush',seed:1007});playBot(g);assert.equal(g.reason,'complete');assert.ok(g.stats.passed>=50&&g.stats.circuits>=6);assert.equal(g.stats.collisions,0);
 });
 
 test('baton hands off only after the crossing clears and a manual stop cancels it',()=>{

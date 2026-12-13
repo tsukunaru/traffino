@@ -70,6 +70,17 @@
 .contract-art img {width:155px;height:84px;object-fit:contain}
 .contract-card h2 {font-size:23px;line-height:1.1;margin:0}.contract-card p {font-size:14px;line-height:1.4;margin:0}
 .contract-card .contract-quota {font-weight:800}.contract-card details {font-size:13px}.contract-card summary {cursor:pointer}
+.marked-legend{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 10px;font-size:14px;color:#754625;font-weight:800}
+.marked-legend .art-icon,.marked-notice .art-icon{flex:none;width:24px;height:24px}
+.marked-notice{display:flex;align-items:center;gap:5px;padding:6px;background:#fff0c4;border:1px solid #d5ab60;border-radius:10px;font-size:13px;font-weight:700;line-height:1.35;color:#694429;text-align:left}
+.marked-notice b{color:#1b4941;font-size:13px;font-variant-numeric:tabular-nums}
+.marked-preview{margin:14px auto 0;max-width:460px;text-align:center;font-size:14px}
+.marked-preview .marked-notice{justify-content:center;margin:5px auto}
+#marked-vehicle{position:absolute;transform:translate(-50%,-100%);pointer-events:none;line-height:0}
+#marked-vehicle .art-icon{width:clamp(18px,3.8vh,32px);height:clamp(18px,3.8vh,32px);filter:drop-shadow(0 1px 2px #4e2913)}
+.contract-card tr.required{background:#ffdf91;color:#493214;font-weight:900}
+#hud-required:not([hidden]){display:block;color:#ffdf91;font-size:1.05em;font-variant-numeric:tabular-nums}
+#hud-required.urgent{background:#ffe5a0;color:#752f14;border-radius:6px;padding:2px 6px}
 .contract-card table {border-collapse:collapse;width:100%;margin-top:5px;text-align:left;font-variant-numeric:tabular-nums}
 .contract-card th,.contract-card td {padding:3px;border-bottom:1px solid #cdbf9b}
 .contract-card footer {margin-top:auto;padding-top:8px;font-size:13px}.contract-card button {align-self:flex-start}

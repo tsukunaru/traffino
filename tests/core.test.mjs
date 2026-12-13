@@ -6,7 +6,7 @@ import { makeRoutes, conflictMatrix, sample, overlaps } from '../src/routes.js';
 import { INTERSECTIONS, BALANCE as B, VEHICLES, STORY, TRAINING } from '../src/config.js';
 import { difficulty, flowAfter, passScore, medalFor, medalGaps, PauseState, InputCommands } from '../src/systems.js';
 import { freshSave, parseSave, selectSave, Progress, SAVE_KEY } from '../src/progress.js';
-import { strings } from '../src/i18n.js';
+import { strings, assignmentCars } from '../src/i18n.js';
 const run=(g,seconds)=>{for(let i=0;i<Math.round(seconds/B.step)&&g.running;i++)g.tick();};
 const isolated=options=>new Simulation({director:false,seed:77,...options});
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
@@ -135,6 +135,13 @@ test('progress settlement is incremental; rewards, purchases and claims cannot r
   assert.ok(p.claim('cars',true));assert.ok(!p.claim('cars',true));
   assert.ok(p.claim('cars','session'));assert.ok(!p.claim('cars','session'));p.start();assert.deepEqual(p.data.session.claimed,[]);assert.equal(p.data.session.progress.passed,undefined);
 });
+test('vehicle quotas preserve the first lesson and use the correct Russian plural',()=>{
+  assert.equal(assignmentCars('ru',5),'Пропусти 5 машин.');
+  assert.equal(assignmentCars('ru',21),'Пропусти 21 машину.');
+  assert.equal(assignmentCars('ru',23),'Пропусти 23 машины.');
+  assert.equal(assignmentCars('en',23),'Guide 23 vehicles through.');
+});
+
 test('RU and EN localization keys stay in sync',()=>assert.deepEqual(Object.keys(strings.ru).sort(),Object.keys(strings.en).sort()));
 
 test('terminal collision stops the frame before another crash can change settled results',()=>{

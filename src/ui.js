@@ -1,8 +1,8 @@
-import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, STREAK, CONTRACTS, BALANCE as B, SAILINGS, FAIR, timetableQuota, timetable } from './config.js';
+import { DIRS, STORY, VEHICLES, MISSIONS, COSMETICS, INTERSECTIONS, RANKS, VERSION, AD_COINS, TRAINING, SERVICE, STREAK, CONTRACTS, BALANCE as B, SAILINGS, FAIR, districtJob, timetableQuota, timetable } from './config.js';
 import { ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, insideWorkZone } from './highway.js';
 import { MUSIC } from './sound.js';
 import { medalGaps, storyGoalMet } from './systems.js';
-import { translator } from './i18n.js';
+import { translator, assignmentCars } from './i18n.js';
 // Row-major positions in the two painted 4 × 4 sheets.
 const art={
   gear:0,story:1,dispatch:2,collection:3,challenges:4,progress:5,coin:6,lock:7,
@@ -120,18 +120,27 @@ export class UI {
   wallet() {
     return `<div class="coin-purse">${icon('coin')}<span>${this.t('coins')}</span> ${Math.floor(this.app.progress.data.coins)}</div>`;
   }
+  markedNotice(job,tight=false){
+    const t=this.t,runs=timetable(job,this.app.progress.hasSkill('radio'),tight).filter(r=>r.required);
+    if(!runs.length)return '';
+    const times=runs.map(r=>(r.sailing?SAILINGS[r.sailing].mark+' · ':'')+t(DIRS[r.direction])+' '+clock(job.duration-r.at)+' → '+clock(job.duration-r.due));
+    return `<aside class="marked-notice">${icon('star')}<b>${times.join('<br>')}</b></aside>`;
+  }
   story() {
     const t=this.t,p=this.app.progress,s=p.data,tab=this.app.shiftTab??'story';
     const tabs=`<div class="tabs shift-tabs">${['story','contracts'].map(key=>`<button data-action="shiftTab" data-value="${key}" class="${key===tab?'active':''}" aria-pressed="${key===tab}">${t(key)}</button>`).join('')}</div>`;
     if(tab==='contracts'){
       const images=this.app.view.vehiclePreviews(Object.values(CONTRACTS).map(job=>job.vehicle),true);
-      return tabs+`<div class="contract-list">${Object.entries(CONTRACTS).map(([id,job])=>{
+      const legend=Object.values(s.contracts).some(Boolean)?`<div class="marked-legend">${icon('star')}${t('markedRule')}</div>`:'';
+      return tabs+legend+`<div class="contract-list">${Object.keys(CONTRACTS).map(id=>{
+        const job=districtJob(id,s.contracts[id]),repeat=s.contracts[id]>0;
+        const brief=`<p>${t(id+'Brief')}</p>`;
         const district=INTERSECTIONS.find(m=>m.id===job.district),open=p.canTakeContract(id);
         const lock=id==='fairRun'&&p.grade<3?t('fairLock'):id==='tramRun'&&p.grade<2?t('tramLock'):id==='nightRun'?t('nightLock'):!p.endlessUnlocked?t('unlockEndless'):t('locked')+' · '+district.unlock+' XP';
         return `<article class="contract-card"><header><span>${t(district.id)}</span><b>${job.duration} ${t('seconds')}</b></header>
-          <div class="contract-art"><img src="${images[job.vehicle]}" width="160" height="110" alt=""></div><h2>${t(id)}</h2><p>${t(id+'Brief')}</p>
-          <p class="contract-quota">${t('assignmentCars').replace('{n}',job.goal)} ${this.objectives(job)}</p>
-          <details><summary>${t('timetable')}</summary><table><thead><tr><th>${t('fromRoad')}</th><th>${t('arrivesAt')}</th><th>${t('dueAt')}</th></tr></thead><tbody>${timetable(job,p.hasSkill('radio')).map(run=>`<tr><td>${run.sailing?SAILINGS[run.sailing].mark+' · ':''}${t(DIRS[run.direction])}${run.vehicle?'<br>'+t(run.vehicle):''}</td><td>${clock(job.duration-run.at)}</td><td>${clock(job.duration-run.due)}</td></tr>`).join('')}</tbody></table></details>
+          <div class="contract-art"><img src="${images[job.vehicle]}" width="160" height="110" alt=""></div><h2>${t(id)}</h2>${repeat?'':brief}
+          <p class="contract-quota">${assignmentCars(this.app.language,job.goal)} ${this.objectives(job)}</p>${this.markedNotice(job)}
+          <details><summary>${t(repeat?'jobHelp':'timetable')}</summary>${repeat?brief:''}<table><thead><tr><th>${t('fromRoad')}</th><th>${t('arrivesAt')}</th><th>${t('dueAt')}</th></tr></thead><tbody>${timetable(job,p.hasSkill('radio')).map(run=>`<tr${run.required?' class="required"':''}><td>${run.required?'★ ':''}${run.sailing?SAILINGS[run.sailing].mark+' · ':''}${t(DIRS[run.direction])}${run.vehicle?'<br>'+t(run.vehicle):''}</td><td>${clock(job.duration-run.at)}</td><td>${clock(job.duration-run.due)}</td></tr>`).join('')}</tbody></table></details>
           <footer><b>${t('contractFee')} +${job.fee} ◈</b>${s.contracts[id]?`<small>${t('signedJobs')} · ${s.contracts[id]}</small>`:''}</footer>
           ${this.button(open?t('takeJob'):lock,'contract',id,'primary',!open,open?'play':'lock')}${open&&p.hasSkill('volume')?this.button(t('planOffer').replace('{n}',timetableQuota(job)+1).replace('{s}',SERVICE.planAdvance)+' · +'+SERVICE.planBonus+' ◈','tightContract',id):''}</article>`;
       }).join('')}</div>`;
@@ -140,7 +149,7 @@ export class UI {
   brief() {
     const a=this.app,t=this.t,i=a.shift,level=STORY[i],topic=a.dialogueTopic;
     const first=i===0, question=key=>t(key==='traffic'?(first?'askNorth':'askHazard'):'askDuty');
-    const quota=[t('assignmentCars').replace('{n}',level.goal),t('assignmentTime').replace('{n}',level.duration),this.objectives(level)].filter(Boolean).join(' ');
+    const quota=[assignmentCars(a.language,level.goal),t('assignmentTime').replace('{n}',level.duration),this.objectives(level)].filter(Boolean).join(' ');
     const speech=topic==='traffic'?(first?t('northAnswer'):t('brief'+i)):topic==='duty'?quota+' '+t('wageAnswer').replace('{n}',a.progress.payRate):first?t('firstWelcome'):t('greet'+i);
     return `<div class="brief-stage"><div class="dialogue-bar">${this.button(t('back'),'back','','',false,'back')}<span>${t('shift')} ${i+1} / ${STORY.length}</span></div>
       <article class="brief conversation panel" aria-labelledby="dialogue-title">
@@ -167,7 +176,7 @@ export class UI {
       <div class="time-box" role="button" tabindex="0" data-action="pause" aria-keyshortcuts="Escape" title="${t('pause')} · Esc"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div>
     </div></header>
     <div id="event-banner" role="status"${g.map.lift||g.tram||g.mode==='fairRun'?' class="river-board"':''}></div><aside id="emergency-banner" hidden><div class="crew-call" role="status"><strong></strong><span></span></div><b role="timer"></b></aside>
-    <div class="road-controls">${DIRS.map((d,i)=>`
+    <div class="road-controls">${g.requiredOrders?`<span id="marked-vehicle" aria-hidden="true" hidden>${icon('star')}</span>`:''}${DIRS.map((d,i)=>`
       <div class="road-control" id="road-${i}" role="switch" tabindex="0" data-action="toggle" data-value="${i}" aria-keyshortcuts="${['W ArrowUp','D ArrowRight','S ArrowDown','A ArrowLeft'][i]}">
         <span class="lane-key" aria-hidden="true"><kbd>${['W','D','S','A'][i]}</kbd><b class="compass">${t(d).slice(0,1)}</b></span>
         <span class="lane-readout" aria-hidden="true"><i class="order-tag" hidden>◆</i><b class="turn-arrow"></b><span class="queue-count"></span><strong class="jam-count"></strong></span>
@@ -175,11 +184,12 @@ export class UI {
       <div id="ped-${i}" class="ped-control" role="button" tabindex="0" data-action="pedestrian" data-value="${i}" hidden>${icon('person')}<span>0</span></div>`).join('')}
       <div id="detour" role="button" tabindex="0" data-action="detour" aria-keyshortcuts="R" hidden><span>↷ R</span></div>
     </div>
-    <footer class="game-footer"><div class="game-help"><span id="hud-goal"></span><span id="hud-objectives"></span></div>
+    <footer class="game-footer"><div class="game-help"><span id="hud-goal"></span><span id="hud-objectives"></span><strong id="hud-required" hidden></strong></div>
       <div class="gesture-hint"><strong id="gesture-title"></strong><span id="gesture-tip"></span></div>
     </footer><aside id="mentor" class="mentor-note"><img class="mentor-thumb" src="./assets/miro-portrait.jpg" width="56" height="62" alt=""><div class="radio-copy"><small>${t('miroName')} <b></b></small><div role="status" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div></div></aside><div class="orientation-note">${t('orientation')}</div>`;}
   cacheHUD() {
-    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','hud-objectives','mentor','detour','gesture-title','gesture-tip'])this.hudRefs[id]=this.root.querySelector('#'+id);
+    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','hud-objectives','hud-required','mentor','detour','gesture-title','gesture-tip'])this.hudRefs[id]=this.root.querySelector('#'+id);
+    this.hudRefs.marker=this.root.querySelector('#marked-vehicle');
     const call=this.hudRefs['emergency-banner'];
     this.crewCall={name:call.querySelector('strong'),route:call.querySelector('span'),clock:call.querySelector('[role=timer]')};
     this.roadRefs=DIRS.map((_,i)=>{const button=this.root.querySelector('#road-'+i);return {button,order:button.querySelector('.order-tag'),queue:button.querySelector('.queue-count'),turn:button.querySelector('.turn-arrow'),jam:button.querySelector('.jam-count'),ped:this.root.querySelector('#ped-'+i)};});
@@ -205,6 +215,24 @@ export class UI {
       const p=this.app.progress,target=p.streakGoal;
       const counts=duty.passed+'/'+target.cars+' '+t('carShort')+' · '+duty.pedestrians+'/'+target.people+' '+t('personShort');
       objectives=(p.streakPay(duty)?t('streakReady'):t('streak')+' · '+counts)+' +'+target.bonus+' ◈';
+    }
+    const priority=g.requiredOrders?.find(o=>o.status!=='delivered');
+    if(r.marker){
+      const vehicle=priority?.status==='enroute'&&(g.tram??g.vehicles.find(car=>car.active&&car.order===priority));
+      r.marker.hidden=!vehicle;
+      if(vehicle){
+        const point=v.project(vehicle.x,vehicle.z,g.tram?4.5:2.9);
+        r.marker.style.left=point.x+'px';r.marker.style.top=point.y+'px';
+      }
+    }
+    const required=r['hud-required'];
+    required.hidden=!priority;
+    if(priority){
+      const eta=Math.max(0,Math.ceil(priority.at-g.elapsed)),left=Math.max(0,Math.ceil(priority.due-g.elapsed));
+      const when=eta?t('jobArrival')+' '+eta:t('jobDeadline')+' '+left;
+      const where=(priority.sailing?t(priority.sailing)+' · ':'')+t(DIRS[priority.direction]);
+      required.textContent='★ '+where+' · '+when+' '+t('seconds');
+      required.classList.toggle('urgent',left<=8);
     }
     r['hud-objectives'].textContent=objectives;
     const event=g.event?.phase==='scheduled'?null:g.event, runner=g.vehicles.find(car=>car.active&&car.runnerAt!==null&&car.s<car.route.exitS),
@@ -241,7 +269,7 @@ export class UI {
         const group=call?t('fairStart')+' · '+key:g.escort?t(g.waitingPeople[0]?'fairDrain':'fairWalk')+queue
           :o.closeAt?t('fairFull'):o.openAt?t('fairBoard')+' '+o.boarded+'/'+FAIR.group:o.atStop?t('fairWait')
           :o.called?t(g.people.some(p=>p.active&&!p.waiting)?'fairPath':'fairReady'):t('fairNext')+' '+Math.max(0,Math.ceil(o.at-FAIR.lead-g.elapsed))+' '+t('seconds');
-        message=group+'\n◆ '+d+' · '+t(eta?'jobArrival':'jobDeadline')+' '+(eta||left)+' '+t('seconds');
+        message=group+'\n'+(o.required?'★ ':'◆ ')+d+' · '+t(eta?'jobArrival':'jobDeadline')+' '+(eta||left)+' '+t('seconds');
       }
     }
     else if(g.mode==='nightRun'){
@@ -249,7 +277,7 @@ export class UI {
       if(next){
         const eta=Math.ceil(next.at-g.elapsed);
         const arrival=next.status==='enroute'?t('jobDeadline')+' '+Math.ceil(next.due-g.elapsed)+t('seconds'):eta<=0?t('entryQueued'):t('jobArrival')+' '+eta+t('seconds');
-        message=[t('nextCrew'),t(next.vehicle),t(DIRS[next.direction]),arrival].join(' · ');
+        message=[(next.required?'★ ':'')+t('nextCrew'),t(next.vehicle),t(DIRS[next.direction]),arrival].join(' · ');
       }else if(!emergency)message=t('crewSchedule')+' · '+g.stats.onSchedule+'/'+g.orders.length;
     }
     else if(g.orders&&!g.highway){
@@ -258,10 +286,10 @@ export class UI {
       const order=freight?.order??active??next;
       const status=active?t('jobDeadline'):t('jobArrival');
       const clockText=order&&!active&&order.at<=g.elapsed?t('entryQueued'):order?status+' '+Math.max(0,Math.ceil((active?order.due:order.at)-g.elapsed))+t('seconds'):'';
-      message=order?'◆ '+t(g.contract.vehicle)+' · '+t(DIRS[order.direction])+' · '+clockText:t('scheduleClosed')+' · '+g.stats.onSchedule+'/'+g.orders.length;
+      message=order?(order.required?'★ ':'◆ ')+t(g.contract.vehicle)+' · '+t(DIRS[order.direction])+' · '+clockText:t('scheduleClosed')+' · '+g.stats.onSchedule+'/'+g.orders.length;
       if(order?.sailing){
         const lane=active&&!freight?t('toBerth'):t(DIRS[order.direction]);
-        message=[t(order.sailing),lane,freight?.ahead?t('aheadOfLoad')+' '+freight.ahead:'',clockText].filter(Boolean).join(' · ');
+        message=[(order.required?'★ ':'')+t(order.sailing),lane,freight?.ahead?t('aheadOfLoad')+' '+freight.ahead:'',clockText].filter(Boolean).join(' · ');
       }
     }
     else if(g.map.lift){
@@ -293,6 +321,7 @@ export class UI {
         if(next)message+=' · ◆ '+t(DIRS[next.direction])+' '+Math.max(0,Math.ceil(next.due-g.elapsed))+t('seconds');
       }
     }
+    if(g.tram&&g.orders[g.tram.trip+Number(g.tram.phase==='leaving')]?.required)message='★ '+message;
     if(banner.textContent!==message)banner.textContent=message;
     banner.hidden=!message;
     const detour=g.detourOption(),flag=r.detour;
@@ -341,7 +370,8 @@ export class UI {
       const stage=emergency.committed?t(emergency.s>emergency.route.exitS?'crewLeaving':'crewCrossing'):
         ahead?t('aheadOfLoad')+' '+ahead:t('firstCrew');
       const detail=t(emergency.committed?'crewExit':'crewEntry')+' · '+t(DIRS[road])+' · '+stage;
-      if(name.textContent!==t(emergency.kind))name.textContent=t(emergency.kind);
+      const crewName=(emergency.order?.required?'★ ':'')+t(emergency.kind);
+      if(name.textContent!==crewName)name.textContent=crewName;
       if(route.textContent!==detail)route.textContent=detail;
       clock.textContent=Math.ceil(emergency.emergencyLeft)+t('seconds');
     }
@@ -363,15 +393,16 @@ export class UI {
       const lane=g.lanes[d], first=lane.findIndex(car=>car.active&&!car.committed);
       const marked=g.orders&&g.mode!=='nightRun'&&lane.find(car=>car.active&&!car.committed&&car.order?.status==='enroute')?.order;
       const wave=g.platoon?.direction===d;
-      el.order.hidden=!marked&&!wave;
-      el.order.textContent=wave?'»':marked?.sailing?SAILINGS[marked.sailing].mark:'◆';
+      const starred=g.requiredOrders?.some(o=>o.direction===d&&o.status!=='delivered'&&o.at-g.elapsed<=5);
+      el.order.hidden=!marked&&!wave&&!starred;
+      el.order.textContent=starred?'★':wave?'»':marked?.sailing?SAILINGS[marked.sailing].mark:'◆';
       const lead=lane[first], next=first>=0 && this.app.progress.hasSkill('board') && lane.find((car,index)=>index>first&&car.active&&!car.committed);
       const arrows=['↑','↰','↱'];
       el.turn.textContent=g.highway?'':(lead?arrows[lead.turn]:'')+(next?' › '+arrows[next.turn]:'');
       const held=q.jam>0&&g.queueHeld(d);
       el.jam.textContent=q.jam>0?(held?'Ⅱ ':'! ')+Math.max(0,Math.ceil(g.jamLimit-q.jam)):danger?'!':'';
       const turns=['turnStraight','turnLeft','turnRight'];
-      const label=[t(DIRS[d]),state,priority&&t(emergency.kind),!el.order.hidden&&t(wave?'inboundGroup':'scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
+      const label=[t(DIRS[d]),state,priority&&t(emergency.kind),!el.order.hidden&&t(starred?'mustArrive':wave?'inboundGroup':'scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
       const action=t(pending?'cancelGreen':g.signals[d]?'closeLane':'openLane');
       const manifest=marked?.sailing?' · '+t(marked.sailing):'';
       el.button.setAttribute('aria-label',label+manifest+' · '+action);el.button.title=label+manifest+' · '+action;
@@ -459,13 +490,14 @@ export class UI {
     if(g.reason==='goal'){
       const goals=[{stat:'passed',target:g.assignment.goal},...(g.assignment.objectives??[])];
       const stats=Number.isFinite(g.duration)?g.stats:g.dutyRecord();
-      const missed=goals.find(o=>o.stat!=='passed'&&stats[o.stat]<o.target)?.stat??'passed';
+      const required=g.requiredOrders?.find(o=>o.status==='missed');
+      const missed=required?'requiredRuns':goals.find(o=>o.stat!=='passed'&&stats[o.stat]<o.target)?.stat??'passed';
       rows='<ul class="review-quotas">'+goals.map(({stat,target})=>{
         const n=stats[stat]??0,met=n>=target;
         return `<li class="${met?'met':'short'}"><span aria-hidden="true">${met?'✓':'−'}</span><span>${t(stat==='passed'?'vehicles':stat)}</span><b>${n} / ${target}</b></li>`;
       }).join('')+'</ul>';
       line=t('coach_'+(g.mode==='fairRun'&&missed==='onSchedule'?'fair':g.tram&&missed==='onSchedule'?'tram':SAILINGS[missed]?'cargo':['northConvoy','southConvoy'].includes(missed)?'convoy':missed));
-      const order=g.orders?.find(o=>o.status==='missed'&&(missed==='onSchedule'||o.sailing===missed));
+      const order=required??g.orders?.find(o=>o.status==='missed'&&(missed==='onSchedule'||o.sailing===missed));
       if(order)line+=' '+t('reviewMissedRun').replace('{road}',t(DIRS[order.direction])).replace('{clock}',clock(g.duration-order.due));
     }else if(g.reason==='jam'){
       const q=g.queues[g.jamDirection];
@@ -536,15 +568,17 @@ export class UI {
   results() {
     const a=this.app,g=a.game,t=this.t,s=g.stats,r=a.reward,ready=MISSIONS.filter(m=>!a.progress.data.session.claimed.includes(m.id)&&(a.progress.data.session.progress[m.stat]??0)>=a.progress.challengeTarget(m,'session')).length;
     const review=this.shiftReview();
-    const actions=`<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t(review?'retryShift':'retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>`;
+    const next=g.reason==='complete'&&Object.hasOwn(CONTRACTS,g.mode)?districtJob(g.mode,a.progress.data.contracts[g.mode]):null;
+    const offer=next?`<div class="marked-preview"><b>${t('nextJob')} · ${assignmentCars(a.language,next.goal)} +${next.fee} ◈</b>${this.markedNotice(next,g.tightPlan)}${t('markedRule')}</div>`:'';
+    const actions=`<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t(review?'retryShift':next?'nextJob':'retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>`;
     const firstChoices=r.periods&&!a.progress.data.career.goal&&!a.progress.grade&&!a.progress.data.career.learned.length?TRAINING.filter(s=>!s.requires.length&&a.progress.canLearn(s)):[];
     const score=`<div class="result-best">${r.previousBest?t('previousScore')+' · '+r.previousBest:t('firstScore')}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow',this.measure('maxFlow',s.maxFlow)],['averageWait',this.measure('averageWait',s.averageWait)],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div>`;
-    const heading=`${icon(['complete','relieved'].includes(g.reason)?'trophy':g.reason==='quit'?'board':'beacon')}<div><span class="eyebrow">${t('results')} · ${t(r.job)}</span><h1>${t(g.reason)}</h1></div>
+    const heading=`${icon(['complete','relieved'].includes(g.reason)?'trophy':g.reason==='quit'?'board':'beacon')}<div><span class="eyebrow">${t('results')} · ${t(r.job)}</span><h1>${t(g.reason==='goal'&&g.requiredOrders?.some(o=>o.status==='missed')?'mustMissed':g.reason)}</h1></div>
       ${r.medal?`<div class="result-medal medal-${r.medal}">${'★'.repeat(r.medal)} <span>${t(['','bronze','silver','gold'][r.medal])}</span></div>`:''}`;
     const pay=`<div class="payout">${this.paySlip(r)}
       ${this.button(t('readyToEquip')+' · '+a.progress.data.coins+' ◈','progress','','',false,'ledger')}</div>`;
     return `<div class="panel-wrap"><section class="panel results ${review?'':'paid-results'}">
-    ${review?heading+review+actions+pay+(r.periods?this.goalCard():''):`<div class="result-heading">${heading}</div><div class="result-body"><div>${score}</div>${pay}</div>${actions}${this.medalAdvice(r)}${this.goalCard()}`}
+    ${review?heading+review+actions+pay+(r.periods?this.goalCard():''):`<div class="result-heading">${heading}</div><div class="result-body"><div>${score}</div>${pay}</div>${actions}${offer}${this.medalAdvice(r)}${this.goalCard()}`}
     ${a.progress.promotionReady?this.button(t('promotionReady')+' · '+t('grade'+(a.progress.grade+1)),'careerSection','gradeReview','promotion-ready',false,'star'):''}
     ${g.contract&&g.reason!=='goal'?`<p class="settlement-note">${this.objectives(g.contract,s)}</p>`:''}
     <div class="unlock-list">${a.progress.dirty?this.button(t('retrySave'),'retrySave'):''}${(a.unlocks??[]).map(text=>`<p>★ ${text}</p>`).join('')}</div>${ready?this.button(t('readyChallenges')+': '+ready,'challenges','','ready-reward',false,'star'):''}

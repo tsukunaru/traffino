@@ -15,7 +15,7 @@ function readJournal(rows) {
     const row={job:r.job,reason:r.reason,medal:integer(r.medal,3),seed:r.seed,tightPlan:r.tightPlan===true,
       district:INTERSECTIONS.find(m=>m.id===r.district)?.id};
     for(const k of ['averageWait','maxFlow'])row[k]=statistic(r[k]);
-    for(const k of ['collisions','jams','number','score','passed','time','previousBest','rate','paidCars','periods','coins','premium','clean','plan','perfect','fee','completion','medalBonus','streakBonus','bestStreak'])row[k]=integer(r[k]);
+    for(const k of ['collisions','jams','number','score','passed','time','previousBest','rate','paidCars','periods','coins','premium','clean','plan','perfect','fee','completion','medalBonus','streakBonus','bestStreak','signedBefore'])row[k]=integer(r[k]);
     return row;
   });
 }
@@ -34,7 +34,7 @@ export function parseSave(raw) {
     s.story=s.story.map((_,i)=>clamp(integer(x.story?.[i]),0,3));
     s.journal=readJournal(x.journal);
     for(const k of Object.keys(s.best))s.best[k]=integer(x.best?.[k]);
-    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo','sailings','alongside','boarded','bestStreak'])s.totals[k]=statistic(x.totals?.[k]);
+    for(const k of ['score','playTime','day','passed','cars','buses','emergencyPassed','emergencyFailed','pedestrians','collisions','jams','maxFlow','longestWait','longestQueue','rushHours','eventsCompleted','nights','cleanShifts','circuits','promptPasses','northConvoy','southConvoy','onSchedule','pupils','gullCargo','waveCargo','sailings','alongside','boarded','bestStreak','requiredRuns'])s.totals[k]=statistic(x.totals?.[k]);
     for(const id of Object.keys(CONTRACTS))s.contracts[id]=integer(x.contracts?.[id]);
     const career = s.career;
     career.served = integer(x.version < 3 ? s.totals.passed : x.career?.served);
@@ -204,7 +204,7 @@ export class Progress {
       this.settle(game.dutyRecord(), bonus, true);
     }
     this.finishedReward = { ...this.payroll, medal, job, previousBest, number:this.data.runs, reason:game.reason,
-      seed:game.seed, district:game.highway?undefined:game.map.id, tightPlan:game.tightPlan,
+      seed:game.seed, signedBefore:game.signedBefore, district:game.highway?undefined:game.map.id, tightPlan:game.tightPlan,
       collisions:game.stats.collisions, jams:game.stats.jams, averageWait:game.stats.averageWait, maxFlow:game.stats.maxFlow,
       rate:this.payRate, score:game.stats.score, passed:game.stats.passed, time:Math.floor(game.stats.playTime),
       reputation:game.stats.passed*B.reputationPerCar+game.stats.emergencyPassed*B.emergencyReputation+(game.reason==='complete'?25:0) };
@@ -221,7 +221,7 @@ export class Progress {
     const mode=incident?'highway':row.job.startsWith('shift')?'story':row.job;
     const shift=mode==='story'?Number(row.job.slice(5)):0;
     const map=INTERSECTIONS.find(m=>m.id===row.district&&m.unlock<=this.data.reputation);
-    return {mode,shift,incident,map,seed:row.seed,tightPlan:row.tightPlan};
+    return {mode,shift,incident,map,seed:row.seed,signedBefore:row.signedBefore,tightPlan:row.tightPlan};
   }
   claim(id,scope='all') {
     this.rollDaily();const m=MISSIONS.find(m=>m.id===id);if(!m)return false;

@@ -37,7 +37,7 @@ Object.assign(strings.ru, {
   skill_volume: "План перевозок", effect_volume: "Можно брать плотный график. Проведи дополнительный рейс в укороченные сроки и получи 30 ◈ в конце заказа.",
   skill_reserve: "Резерв времени", effect_reserve: "Полная очередь может ждать на {jam} с дольше до срыва смены.",
   skill_tow: "Свой эвакуатор", effect_tow: "Расчистка после поломок и ДТП занимает ещё на {tow} с меньше, в том числе на мосту.",
-  assignmentCars: "Пропусти {n} машин.",
+  assignmentCars: "Пропусти {n} {cars}.",
   assignmentTime: "Продержись {n} секунд до конца смены.",
   serviceDesk: "Дежурный пост",
   grade0: "Регулировщик",
@@ -235,7 +235,7 @@ Object.assign(strings.en,{
   brief7:'An exclamation mark above a driver means they may run a red light. Use All Stop while they are still at the line.'
 });
 Object.assign(strings.ru,{
-  bridgeFreight:'Грузовой коридор · два рейса в срок',padHint:'Геймпад · крестовина — въезды, LB + крестовина — переходы, B — общий стоп, X — объезд, Menu — пауза.',towAway:'Эвакуатор освобождает полосу',firstKit:'Теперь жалованья хватит на оборудование. Что тебе пригодится в следующей смене?',menuJob:'Все смены пройдены',repeatFinal:'Повторить финал',planOffer:'Плотный график · {n} рейсов на {s} с раньше',pedModifier:'Клавиша пешеходов + направление',retrySave:'Повторить сохранение',jamLesson:'Миро: освободи выезд для головы очереди до того, как откроешь следующий поток.',entryQueued:'ожидает места на въезде',shifts:'Смены',contracts:'Районные заказы',schoolRun:'К первому звонку',dockRun:'Погрузка у причала',
+  bridgeFreight:'Грузовой коридор · два рейса в срок',padHint:'Геймпад · крестовина — въезды, LB + крестовина — переходы, B — общий стоп, X — объезд, Menu — пауза.',towAway:'Эвакуатор освобождает полосу',firstKit:'Теперь жалованья хватит на оборудование. Что тебе пригодится в следующей смене?',menuJob:'Все смены пройдены',repeatFinal:'Повторить финал',planOffer:'Плотный график · рейсов в срок — {n} · на {s} с раньше',pedModifier:'Клавиша пешеходов + направление',retrySave:'Повторить сохранение',jamLesson:'Миро: освободи выезд для головы очереди до того, как откроешь следующий поток.',entryQueued:'ожидает места на въезде',shifts:'Смены',contracts:'Районные заказы',schoolRun:'К первому звонку',dockRun:'Погрузка у причала',
   schoolRunBrief:'У северной зебры ждут трое с ранцами. Доведи их до школы и проведи хотя бы два автобуса по расписанию. Ромб у въезда отмечает заказной рейс.',
   schoolRoute:'Школьный маршрут',pupils:'Ученики в школе',classArrived:'Все трое в школе',schoolWait:'Вижу троих у северной зебры.',schoolWaitHint:'Дай общий стоп. Дождись, пока последняя машина освободит переход.',
   schoolReady:'Дорога свободна. Пускай ребят!',schoolReadyHint:'Нажми на значок пешехода у северной зебры или {key}.',
@@ -371,6 +371,9 @@ Object.assign(strings.en,{
   coach_fair:'Send guests across early. Queue the marked approach as they cross. Allow four seconds after boarding for the coach to leave.'
 });
 Object.assign(strings.ru,{
+  jobHelp:'Правила и расписание',requiredRuns:'Обязательные рейсы',markedRule:'Рейсы со звездой обязательны. Опоздание завершит заказ без оплаты.',
+  nextJob:'Следующий заказ',mustArrive:'Рейс со звездой',mustMissed:'Обязательный рейс сорван',
+  coach_requiredRuns:'Звездой отмечен рейс, который нельзя заменить другим. Сначала разбери очередь перед ним и проверь, свободен ли выезд.',
   inboundGroup:'Группа машин',waveHint:'Освободи въезд со знаком » до подхода колонны.',crossHint:'Останови машины и выбери свободную зебру.',
   baseQuota:'Норма машин',carShort:'авто',personShort:'пеш.',banked:'Уже получено',
   streak:'Серия',noCrashes:'За серию без ДТП',brokenStreak:'ДТП отменило премию',streakReady:'Осталось избежать ДТП',
@@ -380,6 +383,9 @@ Object.assign(strings.ru,{
   relieved:'Пост сдан',coach_circuits:'Для круга нужен проезд с каждой стороны. Посмотри, каких въездов не хватает, и дай им зелёный, когда путь свободен.'
 });
 Object.assign(strings.en,{
+  jobHelp:'Rules and timetable',requiredRuns:'Required runs',markedRule:'Starred runs are required. Missing one ends the contract without pay.',
+  nextJob:'Next contract',mustArrive:'Starred run',mustMissed:'Required run missed',
+  coach_requiredRuns:'Other vehicles cannot replace a starred run. Clear the queue ahead of it and check its exit first.',
   inboundGroup:'Incoming convoy',waveHint:'Clear the approach marked » before the convoy arrives.',crossHint:'Stop traffic and pick a clear crosswalk.',
   baseQuota:'Vehicle quota',carShort:'cars',personShort:'on foot',banked:'Already paid',
   streak:'Streak',noCrashes:'Crash-free streak bonus',brokenStreak:'Crash cancelled bonus',streakReady:'Stay clear to the bell',
@@ -388,5 +394,11 @@ Object.assign(strings.en,{
   handoverSet:'Your relief arrives at the bell',handOverAtBell:'Hand over at the bell',cancelHandover:'Cancel handover',untilHandover:'Handover',stayOnDuty:'Staying on for the next duty',
   relieved:'Post handed over',coach_circuits:'For a full circuit, pass a vehicle from every approach. Watch the missing directions and give each one green when clear.'
 });
+export function assignmentCars(lang,count) {
+  const text=translator(lang)('assignmentCars').replace('{n}',count);
+  if(lang!=='ru')return text;
+  const form=new Intl.PluralRules('ru').select(count);
+  return text.replace('{cars}',form==='one'?'машину':form==='few'?'машины':'машин');
+}
 export function translator(lang) {return key=>strings[lang]?.[key]??strings.en[key]??key;}
 

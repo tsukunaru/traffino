@@ -136,7 +136,8 @@ class App {
     if(mode==='story'&&(shift<0||shift>7||(shift>0&&!this.progress.data.story[shift-1])))return;
     this.runStart={rank:this.progress.rank,story:[...this.progress.data.story],collection:Object.keys(this.progress.data.collection),reputation:this.progress.data.reputation};this.unlocks=[];
     this.progress.start();this.nextAutosave=5;this.shift=shift;this.autoResume=false;
-    this.game=new Simulation({mode,shift,map:retryFrom?.map??this.map(),seed:retryFrom?.seed??(job?job.seed+this.progress.data.contracts[mode]:undefined),skills:[...this.progress.data.career.certified,...this.progress.data.career.learned],incident:this.dispatchKind,tightPlan,emit:(name,data)=>this.event(name,data)});
+    const signedBefore=job?(retryFrom?.signedBefore??this.progress.data.contracts[mode]):0;
+    this.game=new Simulation({mode,shift,map:retryFrom?.map??this.map(),signedBefore,seed:retryFrom?.seed??(job?job.seed+signedBefore:undefined),skills:[...this.progress.data.career.certified,...this.progress.data.career.learned],incident:this.dispatchKind,tightPlan,emit:(name,data)=>this.event(name,data)});
     this.game.recording=new IncidentReplay();
     this.view.setMap(this.game.map);this.view.bind(this.game);this.view.baseAngle=0;this.view.zoom=1;this.input.clear();this.show('gameplay');
     if([...this.pause.reasons].some(r=>r!=='screen'))this.show('paused');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Progress, freshSave, parseSave, SAVE_KEY } from '../src/progress.js';
 import { Simulation } from '../src/simulation.js';
 import { overlaps } from '../src/routes.js';
-import { BALANCE, SERVICE, CONTRACTS, TRAM, FAIR, HOIST_SECONDS, STORY, INTERSECTIONS } from '../src/config.js';
+import { BALANCE, SERVICE, CONTRACTS, TRAM, FAIR, HOIST_SECONDS, STORY, INTERSECTIONS, TRAINING } from '../src/config.js';
 import { playBot } from './bot.mjs';
 
 test('school patrol waits for the tail and credits the same pupils only at the door',()=>{
@@ -58,6 +58,70 @@ test('district timetables pay only signed contracts and keep the home district',
     assert.equal(failed.reason,'goal');assert.equal(p.finish(failed).coins,0);assert.equal(p.data.contracts[mode],1);
   }
   assert.equal(p.data.map,'garden');
+});
+
+test('returning clients mark a rotating part of the timetable and keep the first job unchanged',()=>{
+  for(const [mode,base] of Object.entries(CONTRACTS)){
+    for(let signedBefore=0;signedBefore<base.runs.length+4;signedBefore++){
+      const count=signedBefore>=3?2:signedBefore?1:0;
+      const g=new Simulation({mode,signedBefore});
+      const stars=g.orders.filter(o=>o.required);
+      assert.equal(stars.length,count);
+      assert.equal(g.contract.goal,base.goal+2*count);
+      assert.equal(g.contract.fee,base.fee+6*count);
+      if(count)assert.ok(g.orders[signedBefore%base.runs.length].required);
+      if(mode==='dockRun')assert.equal(new Set(stars.map(o=>o.sailing)).size,count);
+      g.orders.forEach((o,j)=>assert.equal(o.due,base.runs[j].due-(o.required&&!o.sailing?2:0)));
+    }
+    assert.ok(!base.runs.some(run=>run.required));
+  }
+});
+
+test('one missed required run ends the order even when all other quotas are met',()=>{
+  for(const mode of Object.keys(CONTRACTS)){
+    const p=new Progress(),g=new Simulation({mode,director:false,signedBefore:1});
+    const [order]=g.requiredOrders;
+    g.stats.passed=g.contract.goal;
+    for(const o of CONTRACTS[mode].objectives)g.stats[o.stat]=o.target;
+    g.elapsed=order.due;g.tick();
+    assert.equal(g.reason,'goal',mode);
+    assert.equal(order.status,'missed');assert.equal(p.finish(g).coins,0);
+    assert.equal(p.data.career.served,0);assert.equal(p.data.contracts[mode],0);
+  }
+});
+
+test('signed timetables, including both stars, pay once and replay unchanged after the next invoice',()=>{
+  for(const [mode,job] of Object.entries(CONTRACTS)){
+    const p=new Progress(),signedBefore=mode==='fairRun'?4:3;
+    p.data.contracts[mode]=signedBefore;
+    const g=new Simulation({mode,seed:job.seed+signedBefore,signedBefore});
+    playBot(g);
+    assert.equal(g.reason,'complete',mode);assert.equal(g.stats.requiredRuns,2);
+    const r=p.finish(g);
+    assert.equal(r.fee,job.fee+12);assert.equal(p.finish(g),r);
+    assert.equal(p.data.coins,r.paidCars+BALANCE.completionCoins+r.fee);
+    p.data=parseSave(JSON.stringify(p.data));
+    assert.equal(p.data.contracts[mode],signedBefore+1);
+    const retry=new Simulation(p.replay(0));
+    assert.deepEqual(retry.contract,g.contract);assert.equal(retry.seed,g.seed);
+    assert.equal(retry.stats.requiredRuns,0);
+  }
+});
+
+test('tight timetables still allow both required runs and the extra plan bonus on every route',()=>{
+  const skills=TRAINING.map(t=>t.id);
+  for(const [mode,job] of Object.entries(CONTRACTS)){
+    const signedBefore=mode==='dockRun'?6:mode==='fairRun'?4:3;
+    const g=new Simulation({mode,seed:job.seed+signedBefore,signedBefore,skills,tightPlan:true});
+    playBot(g,undefined,{decisionTicks:mode==='fairRun'?8:12});
+    assert.equal(g.reason,'complete',mode);
+    assert.equal(g.stats.requiredRuns,2);
+    const p=new Progress();p.data.career.learned=skills;
+    const pay=p.finish(g);
+    assert.equal(pay.fee,job.fee+12);
+    assert.equal(pay.plan,SERVICE.planBonus);
+    assert.equal(p.finish(g).coins,p.data.coins);
+  }
 });
 
 test('night crews share one dispatch deadline with the radio and the tight timetable',()=>{

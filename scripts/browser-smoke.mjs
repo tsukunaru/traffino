@@ -261,6 +261,14 @@ try {
     check('the Windows handover can be scheduled with F',await evaluate('document.querySelector(".handover").getAttribute("aria-pressed")==="true"'));
     await click('.handover');
     check('handover can be cancelled in pause on Windows',await evaluate('document.querySelector(".handover").getAttribute("aria-pressed")==="false"'));
+    await click('[data-action="finish"]');await click('[data-action="confirmFinish"]');await click('[data-action="menu"]');
+    const beforeReturn=await evaluate(`(()=>{const f=window.traffinoProfile,s=JSON.parse(f.read(false));s.contracts.schoolRun=1;s.revision++;s.updatedAt=Date.now();f.write(false,JSON.stringify(s));return performance.timeOrigin;})()`);
+    await cdp('Page.reload');await wait(`performance.timeOrigin>${beforeReturn}&&document.querySelector(".hero")`);
+    await click('[data-action="story"]');await click('[data-action="shiftTab"][data-value="contracts"]');
+    check('returning client shows the south run in the Windows timetable',await evaluate('document.querySelector(".marked-notice b").textContent.includes("Юг 1:01 → 0:41")'));
+    await click('[data-action=contract][data-value=schoolRun]');
+    await wait('document.querySelector("#hud-required")?.textContent.includes("Юг")');
+    check('Windows uses the signed client and its increased quota',await evaluate('document.querySelector("#hud-goal").textContent.includes("/23")'));
     check('no runtime errors', !errors.length);
     console.log('Windows desktop PASS:', checks);
   } else {
@@ -520,11 +528,53 @@ try {
     await writeFile('artifacts/street-cast.webp',Buffer.from(sheet.split(',')[1],'base64'));
     check('all resident lineups rendered without WebGL errors',errors.length===0);
     console.log('Cast PASS');
+  }else if(process.argv.includes('--marked')){
+    await wait('window.__traffino');await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
+    await evaluate(`(()=>{const a=__traffino,s=a.progress.data;s.story.fill(1);s.reputation=920;
+      s.career.certified=['board','ledger','survey'];
+      Object.assign(s.contracts,{schoolRun:1,dockRun:1,nightRun:3,tramRun:4,fairRun:3});
+      a.progress.save();a.ui.render();})()`);
+    const open=async()=>{await click('[data-action=story]');await click('[data-action=shiftTab][data-value=contracts]');};
+    await open();
+    check('returning clients show the same marked runs on the card and in the timetable',await evaluate(`(()=>{
+      const cards=[...document.querySelectorAll('.contract-card')];
+      return cards.map(c=>c.querySelectorAll('tr.required').length).join()==='1,1,2,2,2'&&
+        cards[0].querySelector('.marked-notice').textContent.includes('Юг 1:01 → 0:41')&&cards[0].querySelector('.contract-quota').textContent.includes('23')
+    })()`));
+    await sleep(350);await shot('marked-schedule','webp');
+    for(const [w,h,lang] of [[320,568,'ru'],[568,320,'en'],[1280,720,'ru']]){
+      await viewport(w,h);await evaluate('__traffino.language="'+lang+'";__traffino.ui.render()');await sleep(250);
+      check('priority cards fit '+w,await evaluate('[...document.querySelectorAll(".contract-card,.marked-notice")].every(e=>e.scrollWidth<=e.clientWidth+1)'));
+    }
+    await click('[data-action=contract][data-value=schoolRun]');
+    await evaluate('solveDuty(__traffino.game,g=>g.elapsed>=30.3);__traffino.ui.updateHUD()');
+    await wait('document.querySelector("#hud-required").textContent.includes("Юг")');
+    check('scheduled south school bus matches the approach and its deadline',await evaluate('__traffino.game.requiredOrders[0].due===49&&document.querySelector("#road-2 .order-tag").textContent==="★"&&document.querySelector("#road-2").getAttribute("aria-label").includes("звездой")'));
+    check('the star tracks the bus without intercepting input',await evaluate(`(()=>{
+      const a=__traffino,v=a.game.vehicles.find(v=>v.active&&v.order?.required),el=document.querySelector('#marked-vehicle');
+      const p=a.view.project(v.x,v.z,2.9),box=el.getBoundingClientRect();
+      return !el.hidden&&getComputedStyle(el).pointerEvents==='none'&&Math.abs(box.left+box.width/2-p.x)<3&&Math.abs(box.bottom-p.y)<3;
+    })()`));
+    await sleep(220);await shot('marked-run','webp');
+    await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".results")');
+    check('completed job shows the next assignment and pays one extra fee',await evaluate('__traffino.reward.fee===14&&__traffino.game.stats.requiredRuns===1&&__traffino.progress.data.contracts.schoolRun===2&&document.querySelector(".results .marked-notice b").textContent.includes("Север")'));
+    await sleep(300);await shot('marked-next','webp');
+    const wallet=await evaluate('__traffino.progress.data.coins');
+    await click('[data-action=menu]');await open();await click('[data-action=contract][data-value=dockRun]');
+    await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".review-quotas")');
+    check('missing the marked container stops the clock, names its approach and pays nothing',await evaluate(`(()=>{
+      const a=__traffino,g=a.game,review=document.querySelector('.review-speech p').textContent;
+      return g.reason==='goal'&&g.elapsed<35&&g.stats.gullCargo===2&&g.requiredOrders[0].status==='missed'&&
+        review.includes('Север')&&review.includes('1:11')&&a.reward.coins===0&&a.progress.data.coins===${wallet}&&a.progress.data.contracts.dockRun===1;
+    })()`));
+    await sleep(300);await shot('marked-report','webp');await click('[data-action=retry]');
+    check('retry keeps the same starred truck',await evaluate('__traffino.game.seed===29&&__traffino.game.requiredOrders[0]===__traffino.game.orders[1]'));
+    check('marked jobs clean console',!errors.length);console.log('Marked jobs PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--review')){
     await wait('window.__traffino');await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
     await evaluate(`(()=>{
-      const a=__traffino,s=a.progress.data;s.reputation=420;s.story.fill(1);s.contracts.dockRun=154;
-      a.show('story');a.action('contract','dockRun');solveDuty(a.game);
+      const a=__traffino,s=a.progress.data;s.reputation=420;s.story.fill(1);
+      a.start('dockRun',0,false,{seed:182,signedBefore:0});solveDuty(a.game);
     })()`);
     await wait('document.querySelector(".review-quotas")');
     check('full traffic quota and surplus cargo cannot conceal the short sailing',await evaluate(`(()=>{

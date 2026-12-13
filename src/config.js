@@ -65,18 +65,18 @@ export const TRAM={width:1.72,length:7.6,stop:13,approach:3,maxSpeed:5,accel:2.6
 export const FAIR={group:3,lead:8,stop:12.35,door:.66,doorTime:.42};
 export const CONTRACTS = {
   schoolRun: {
-    district:'garden', seed:107, vehicle:'schoolbus', duration:90, goal:16, fee:8, density:.34, tier:0, turns:true, pedestrians:true,
+    district:'garden', seed:107, vehicle:'schoolbus', duration:90, goal:21, fee:8, density:.34, tier:0, turns:true, pedestrians:true,
     objectives:[{stat:'onSchedule',target:2},{stat:'pupils',target:3}],
     runs:[{at:3,due:25,direction:0,turn:0},{at:29,due:51,direction:2,turn:0},{at:55,due:77,direction:0,turn:0}]
   },
   dockRun: {
-    district:'harbor', seed:28, vehicle:'truck', duration:105, goal:22, fee:12, density:.39, tier:1, turns:true,
+    district:'harbor', seed:28, vehicle:'truck', duration:105, goal:29, fee:12, density:.39, tier:1, turns:true,
     objectives:[{stat:'gullCargo',target:2},{stat:'waveCargo',target:2}],
     runs:[{at:3,due:34,direction:3,turn:0,sailing:'gullCargo',bay:0},{at:9,due:34,direction:0,turn:1,sailing:'gullCargo',bay:1},{at:15,due:34,direction:2,turn:2,sailing:'gullCargo',bay:2},
           {at:48,due:80,direction:2,turn:2,sailing:'waveCargo',bay:0},{at:55,due:80,direction:3,turn:0,sailing:'waveCargo',bay:1},{at:62,due:80,direction:0,turn:1,sailing:'waveCargo',bay:2}]
   },
   nightRun: {
-    district:'garden',seed:317,vehicle:'ambulance',duration:105,goal:24,fee:16,density:.39,tier:1,turns:true,
+    district:'garden',seed:317,vehicle:'ambulance',duration:105,goal:30,fee:16,density:.39,tier:1,turns:true,
     objectives:[{stat:'onSchedule',target:4}],
     runs:[
       {at:5,due:25,direction:3,turn:2,vehicle:'ambulance'},
@@ -87,7 +87,7 @@ export const CONTRACTS = {
     ]
   },
   tramRun:{
-    district:'harbor',seed:714,vehicle:'tram',duration:130,goal:38,fee:28,density:.39,tier:1,turns:true,
+    district:'harbor',seed:714,vehicle:'tram',duration:130,goal:40,fee:28,density:.39,tier:1,turns:true,
     objectives:[{stat:'onSchedule',target:3},{stat:'alongside',target:6}],
     runs:[{at:6,due:25,direction:0},{at:36,due:55,direction:2},{at:66,due:85,direction:0},{at:96,due:115,direction:2}]
   },
@@ -98,6 +98,20 @@ export const CONTRACTS = {
           {at:74,due:99,direction:1,turn:2},{at:107,due:132,direction:2,turn:0}]
   }
 };
+// A returning client singles out one run, then two on opposite halves of the timetable.
+export function districtJob(id,signedBefore=0){
+  const job=Object.hasOwn(CONTRACTS,id)?CONTRACTS[id]:null;
+  if(!job||!signedBefore)return job;
+  const count=signedBefore>=3?2:1,first=signedBefore%job.runs.length;
+  const second=(first+Math.ceil(job.runs.length/2))%job.runs.length;
+  const runs=job.runs.map((r,i)=>{
+    if(i!==first&&(count===1||i!==second))return r;
+    // A ship has one shared departure time for all three containers.
+    return {...r,required:true,due:r.sailing?r.due:r.due-2};
+  });
+  return {...job,runs,goal:job.goal+2*count,fee:job.fee+6*count,
+    objectives:[...job.objectives,{stat:'requiredRuns',target:count}]};
+}
 export const EVENTS = ['broken', 'works', 'turn', 'surge', 'wave', 'delivery'];
 export const TRAINING = [
   { id:'board', branch:'board', cost:48, requires:[] },

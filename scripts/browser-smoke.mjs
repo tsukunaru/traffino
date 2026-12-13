@@ -30,6 +30,8 @@ try {
   cdp=(method,params={})=>new Promise((resolve,reject)=>{const request=++id;pending.set(request,{resolve,reject,timer:setTimeout(()=>{pending.delete(request);reject(Error('CDP timeout: '+method));},method==='Page.captureScreenshot'?60000:20000)});socket.send(JSON.stringify({id:request,method,params}));});
   evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;};
   const wait=async expression=>{for(let i=0;i<(desktop?650:180);i++){if(await evaluate(`Boolean(${expression})`))return;await sleep(60);}throw Error('Timeout: '+expression);};
+  // With reduced motion the zoom and angle are immediate, but the new camera matrix still needs a frame.
+  const waitForCamera=condition=>wait('!__traffino.view.dirty&&('+condition+')');
   const click=async selector=>{const point=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||e.disabled)throw Error('Unavailable button: '+${JSON.stringify(selector)});e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await cdp('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});};
   const mouse=(type,p,button='left')=>cdp('Input.dispatchMouseEvent',{type,...p,button,buttons:type==='mouseReleased'?0:button==='right'?2:1,clickCount:1});
   const drag=async(from,to)=>{await mouse('mousePressed',from);await mouse('mouseMoved',to);};
@@ -92,6 +94,13 @@ try {
         return limiter;
       };
     })()`);
+    await click('[data-action="progress"]');
+    await click('[data-action="visit"][data-value="fair"]');
+    await wait('document.querySelector("[data-photo=hour]")');
+    check('Windows can view a locked park before starting work',await evaluate('document.querySelector("[data-photo=subject]").selectedOptions[0].textContent===(document.documentElement.lang==="ru"?"Колесо обозрения":"Ferris wheel")'));
+    await click('[data-action="exitPhoto"]');
+    check('walking away keeps the park locked',await evaluate('document.querySelector("[data-action=map][data-value=fair]").disabled'));
+    await click('[data-action="back"]');
     await click('[data-action="settings"]');
     await sleep(1600);await wait('window.outputPeak?.()>.0001');
     check('local music reaches the packaged output',assets.has('traffino://game/assets/audio/menu.ogg'));
@@ -418,7 +427,7 @@ try {
       for(const effect of a.view.effects)effect.life=0;
       a.show('paused');a.show('photo');a.photoSetting('subject',5);a.photoSetting('zoom',5);
     })()`);
-    await wait('Math.abs(__traffino.view.currentZoom-5)<.01');
+    await waitForCamera('Math.abs(__traffino.view.currentZoom-5)<.01');
     await click('[data-action="hidePhoto"]');await shot('night-traffic','webp');
     check('stopped traffic has paired headlamps and pools of red light',await evaluate('__traffino.view.beams.count===6&&__traffino.game.vehicles.filter(v=>v.active&&v.held).length===3'));
     check('no runtime errors',!errors.length);console.log('Audio PASS:',checks);
@@ -449,7 +458,7 @@ try {
     const crewPhoto=async name=>{
       await click('[data-action="pause"]');await click('[data-action="photo"]');
       await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='5';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-      await wait('__traffino.view.photoSubject==="crewFocus"&&Math.abs(__traffino.view.currentZoom-7)<.03&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.015');
+      await waitForCamera('__traffino.view.photoSubject==="crewFocus"&&Math.abs(__traffino.view.currentZoom-7)<.03&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.015');
       await click('[data-action="hidePhoto"]');await shot(name,'webp');await click('.photo-reveal');
       await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
     };
@@ -536,7 +545,7 @@ try {
       for(let i=0;i<300&&g.running;i++)g.tick();
     })()`);
     await wait('document.activeElement.dataset.action==="report"');
-    await wait('Math.abs(__traffino.view.currentZoom-4)<.02');
+    await waitForCamera('Math.abs(__traffino.view.currentZoom-4)<.02');
     check('fatal scene identifies both actual approach routes and suppresses unrelated hints',await evaluate('__traffino.game.impact.runner?.kind==="reckless"&&document.querySelectorAll(".impact-legend li").length===2&&!__traffino.view.routeLines.some(line=>line.visible)'));
     await shot('junction-review','webp');
     const beforeFilm=await evaluate('JSON.stringify([__traffino.game.time,__traffino.game.stats,__traffino.progress.data])');
@@ -546,7 +555,7 @@ try {
     await click('[data-action="watch"]');
     check('replay starts before the red entry',await evaluate('!__traffino.replay.playing && __traffino.replay.frame.recorded && !document.querySelector(".film-state[data-state=ranRed]")'));
     const scrub=pos=>evaluate(`(()=>{const input=document.querySelector(".film-track input");input.value=input.max*${pos};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    await scrub(.82);await wait('Math.abs(__traffino.view.currentZoom-2.1)<.02');
+    await scrub(.82);await waitForCamera('Math.abs(__traffino.view.currentZoom-2.1)<.02');
     check('scrubbing reveals who ran red',await evaluate('document.querySelector(".film-state[data-state=ranRed]") && !__traffino.replay.playing'));
     await shot('impact-film','webp');
     for(const [w,h] of [[320,568],[568,320],[390,844]]){
@@ -615,7 +624,7 @@ try {
     const photographClass=async name=>{
       await click('[data-action="pause"]');await click('[data-action="photo"]');
       await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='2';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-      await wait('Math.abs(__traffino.view.currentZoom-6)<.02&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+      await waitForCamera('Math.abs(__traffino.view.currentZoom-6)<.02&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
       check('camera follows a pupil at '+name,await evaluate('document.querySelector(\'[data-photo="subject"] option:checked\').textContent==="Школьный маршрут"&&__traffino.game.people.some(p=>p.active&&p.x===__traffino.view.streetTarget.x&&p.z===__traffino.view.streetTarget.z)'));
       const visiblePupil=await evaluate(`(()=>{
         const v=__traffino.view,target=v.streetTarget.clone();target.y=1.55;
@@ -651,7 +660,7 @@ try {
     check('both ships actually receive scheduled trucks',await evaluate('__traffino.game.running&&__traffino.game.stats.gullCargo>=2&&__traffino.game.stats.waveCargo>=2'));
     await click('[data-action="pause"]');await click('[data-action="photo"]');
     await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='4';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.02 && Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+    await waitForCamera('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.02 && Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
     check('both landings are staffed during the lift',await evaluate('__traffino.view.crowd.at(-1).body.count>=2'));
     await click('[data-action="hidePhoto"]');await shot('freight-berths','webp');await click('.photo-reveal');
     await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');await evaluate('solveDuty(__traffino.game)');
@@ -733,12 +742,85 @@ try {
     await click('[data-action="back"]');await click('.promotion-ready');
     check('review shortcut opens the promotion terms without spending coins',await evaluate('document.activeElement.id==="career-gradeReview" && __traffino.progress.data.coins===40 && __traffino.progress.grade===0 && !document.querySelector("[data-action=review][data-value=board]").disabled'));
     check('ledger clean console',!errors.length);console.log('Ledger PASS: '+checks.length+' checks');
+  }else if(process.argv.includes('--tour')){
+    await wait('window.__traffino');
+    const before=await evaluate('document.querySelector(".debug-panel").hidden=true;JSON.stringify(__traffino.progress.data)');
+    await click('[data-action="progress"]');await click('[data-action=careerSection][data-value=district]');
+    await sleep(360);await shot('tour-cards','webp');
+    const setPhoto=(key,value)=>evaluate(`(()=>{const e=document.querySelector('[data-photo="${key}"]');e.value=${value};e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    for(const {id,landmark} of INTERSECTIONS){
+      await evaluate('__traffino.view.reducedMotion='+(id==='fair'));
+      await click('[data-action=visit][data-value='+id+']');
+      await waitForCamera('__traffino.tour && Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.01 && Math.abs(__traffino.view.cameraAngle-__traffino.view.baseAngle-.42)<.01');
+      check(id+' opens on its landmark',await evaluate(`__traffino.view.photoSubject==='${landmark}' && __traffino.tour.map.id==='${id}'`));
+      if(id==='fair'){
+        check('reduced motion waits for a deliberate start',await evaluate('__traffino.tour.liveTour===false'));
+        await click('[data-action=tourMotion]');
+      }
+      const time=await evaluate('__traffino.tour.time');
+      await sleep(240);await shot('tour-'+id,'webp');
+      check(id+' moves in preview',await evaluate('__traffino.tour.time')>time);
+      const tile=await evaluate(`(()=>{const a=__traffino,v=a.view;v.render(a.tour,0,a.viewSettings());const c=document.createElement('canvas');c.width=420;c.height=252;const ctx=c.getContext('2d'),sky=ctx.createLinearGradient(0,0,0,252);sky.addColorStop(0,v.skyColor.getStyle());sky.addColorStop(1,v.floorColor.getStyle());ctx.fillStyle=sky;ctx.fillRect(0,0,420,252);const width=v.canvas.height*420/252;ctx.drawImage(v.canvas,(v.canvas.width-width)/2,0,width,v.canvas.height,0,0,420,252);return c.toDataURL('image/webp',.94);})()`);
+      await writeFile('artifacts/postcard-'+id+'.webp',Buffer.from(tile.split(',')[1],'base64'));
+      await setPhoto('hour',23);await sleep(150);
+      check(id+' keeps the chosen hour as the clock runs',await evaluate('__traffino.tour.timeOfDay===23/24 && document.querySelector(".tour-time output").textContent==="23:00"'));
+      if(id==='harbor'){
+        await setPhoto('subject',10);
+        await waitForCamera('__traffino.view.photoSubject==="lighthouse"&&Math.abs(__traffino.view.currentZoom-3.54)<.01');
+        await shot('tour-lighthouse','webp');
+        check('lighthouse and tug share the frame after dark',await evaluate('(()=>{const v=__traffino.view;return v.project(25,23,9.1).y>0&&v.project(25.48,11,.34).y<v.height&&v.lampMaterial.emissiveIntensity>1})()'));
+      }
+      if(id==='fair'){
+        for(const [w,h] of [[320,568],[568,320],[390,844]]){
+          await viewport(w,h);await sleep(180);await shot('tour-'+w,'webp');
+          check('tour controls fit '+w,await evaluate('(()=>{const p=document.querySelector(".photo-controls"),box=p.getBoundingClientRect(),city=document.querySelector("#world").getBoundingClientRect();return p.scrollWidth<=p.clientWidth+1&&p.scrollHeight<=p.clientHeight+1&&box.bottom<=innerHeight+1&&city.height>innerHeight*.55&&city.bottom<=box.top+1})()'));
+        }
+        await viewport(1280,720);
+        await click('[data-action=tourMotion]');
+        const frozen=await evaluate('__traffino.tour.time');
+        await setPhoto('subject',0);await setPhoto('hour',8);await sleep(180);
+        check('pause stops the town and allows manual changes',await evaluate('__traffino.tour.time')===frozen&&await evaluate('__traffino.tour.timeOfDay===8/24&&__traffino.view.currentZoom===1'));
+        const frame=await evaluate('__traffino.view.renderer.info.render.frame');
+        await sleep(220);
+        check('frozen tour avoids drawing an unchanged city',await evaluate('__traffino.view.renderer.info.render.frame')===frame);
+        await setPhoto('hour',21);await wait('__traffino.view.phase.night===1');
+        check('moving the clock redraws the frozen town',await evaluate('__traffino.view.renderer.info.render.frame')>frame);
+        for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code:'KeyH'});
+        check('H hides controls even with the selector focused',await evaluate('!!document.querySelector(".photo-hidden")'));
+        const end={x:780,y:375};
+        await drag({x:460,y:375},end);await mouse('mouseReleased',end);
+        await cdp('Input.dispatchMouseEvent',{type:'mouseWheel',x:640,y:360,deltaX:0,deltaY:-120});
+        await wait('__traffino.view.zoom>1.1');
+        check('orbit and wheel zoom leave the frame clean',await evaluate('!!document.querySelector(".photo-hidden")&&Math.abs(__traffino.view.baseAngle+Math.PI/4)<.02&&Math.abs(document.querySelector("[data-photo=zoom]").value-__traffino.view.zoom)<.01'));
+        await cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+        const pinch=(type,span)=>cdp('Input.dispatchTouchEvent',{type,touchPoints:span?[{id:1,x:640-span,y:350},{id:2,x:640+span,y:350}]:[]});
+        await pinch('touchStart',75);await pinch('touchMove',150);await pinch('touchEnd');
+        check('pinch doubles zoom without revealing controls',await evaluate('!!document.querySelector(".photo-hidden")&&__traffino.view.zoom>2.3&&__traffino.view.zoom<2.5&&!__traffino.photoPoints.size'));
+        await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+        check('right stick frames the scene, X starts and freezes it with HUD hidden',await evaluate(`(()=>{
+          const a=__traffino,v=a.view,buttons=[{},{},{pressed:true}],axes=[0,0,1,-1],z=v.zoom,r=v.baseAngle;
+          Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{mapping:'standard',buttons,axes}]});
+          a.pollGamepad(.1);const started=a.tour.liveTour;buttons[2].pressed=false;a.pollGamepad();buttons[2].pressed=true;a.pollGamepad();
+          delete navigator.getGamepads;a.padButtons=null;
+          return started&&!a.tour.liveTour&&v.zoom>z&&v.baseAngle>r&&!!document.querySelector('.photo-hidden');
+        })()`));
+        await mouse('mousePressed',end);await mouse('mouseReleased',end);
+        check('a tap restores the controls',await evaluate('!document.querySelector(".photo-hidden")'));
+        await evaluate('__traffino.view.reducedMotion=false');
+      }
+      await click('[data-action=hidePhoto]');
+      for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code:'Escape'});
+      await wait('__traffino.screen==="progress"');
+      check(id+' restores the selected town and keyboard focus',await evaluate(`!__traffino.tour&&__traffino.view.map.id==="garden"&&document.activeElement.dataset.value==='${id}'`));
+    }
+    check('tour leaves the career and unlocks alone',await evaluate('JSON.stringify(__traffino.progress.data)')===before);
+    check('clean tour console',!errors.length);console.log('Tour PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--fair')){
     await wait('window.__traffino');
     await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);
     await evaluate('__traffino.progress.data.story.fill(1);__traffino.progress.data.reputation=899;__traffino.progress.data.career.certified=["ledger","board"]');
     await click('[data-action="progress"]');
-    check('funfair locked at 899 XP',await evaluate('document.querySelector("[data-value=fair]").disabled'));
+    check('funfair locked at 899 XP',await evaluate('document.querySelector("[data-action=map][data-value=fair]").disabled'));
     await evaluate('__traffino.progress.data.reputation++;__traffino.ui.render()');
     await click('[data-action="map"][data-value="fair"]');await click('[data-action="back"]');
     check('funfair selection changes the live town',await evaluate('__traffino.demo.map.id==="fair"&&__traffino.view.map.id==="fair"'));
@@ -764,7 +846,7 @@ try {
     check('coach has opened its door at the stop',await evaluate('__traffino.game.orders[0].boarded===1&&__traffino.game.signals[2]&&__traffino.game.stats.onSchedule===0'));
     const photo=async (id,name)=>{
       await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='${id}';s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-      await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.003&&Math.abs(__traffino.view.cameraAngle-__traffino.view.baseAngle-.42)<.003');
+      await waitForCamera('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.003&&Math.abs(__traffino.view.cameraAngle-__traffino.view.baseAngle-.42)<.003');
       await click('[data-action="hidePhoto"]');await sleep(250);await shot(name,'webp');
       await evaluate('document.querySelector("[data-action=hidePhoto]").click()');
     };
@@ -816,7 +898,7 @@ try {
     await sleep(120);await shot('tram-crossing','webp');await click('[data-action="pause"]');await click('[data-action="photo"]');
     const frozen=await evaluate('__traffino.game.tram.z');
     await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='6';s.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-    await wait('__traffino.view.photoSubject==="tram" && Math.abs(__traffino.view.currentZoom-6.1)<.03');
+    await waitForCamera('__traffino.view.photoSubject==="tram" && Math.abs(__traffino.view.currentZoom-6.1)<.03');
     check('photo mode freezes the rail timetable',await evaluate('__traffino.game.tram.z')===frozen);
     await click('[data-action="hidePhoto"]');await sleep(230);await shot('tram-photo','webp');
     await evaluate('document.querySelector("[data-action=hidePhoto]").click()');
@@ -882,7 +964,7 @@ try {
     check('pause holds the lift and the boat',await evaluate('__traffino.game.highway.angle===1&&__traffino.game.highway.x')===position);
     await click('[data-action="photo"]');
     await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='4';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    await wait('Math.abs(__traffino.view.currentZoom-2.7)<.03');
+    await waitForCamera('Math.abs(__traffino.view.currentZoom-2.7)<.03');
     check('photo mode targets the moving ferry',await evaluate('__traffino.view.quayTarget===__traffino.game.highway'));
     await click('[data-action="hidePhoto"]');await shot('river-ferry','webp');await click('.photo-reveal');
     await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
@@ -918,7 +1000,7 @@ try {
     const photographPost=async(name)=>{
       await click('[data-action="pause"]');await click('[data-action="photo"]');
       await evaluate(`(()=>{const s=document.querySelector('[data-photo="subject"]');s.value='2';s.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-      await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.03&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+      await waitForCamera('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.03&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
       check('the camera follows the requested signaler during '+name,await evaluate('document.querySelector(\'[data-photo="subject"] option:checked\').textContent==="Сигнальщик на мосту"&&__traffino.view.streetTarget.z>13&&__traffino.view.crowd.at(-1).rightArm.count===3'));
       await click('[data-action="hidePhoto"]');await shot(name,'webp');await click('.photo-reveal');
       await click('[data-action="exitPhoto"]');await click('[data-action="resume"]');
@@ -965,23 +1047,23 @@ try {
     await viewport(1440,900);await click('[data-action="continue"]');await enterShift();await evaluate(`(()=>{const a=__traffino,g=a.game;g.director=false;g.clearTraffic();g.tutorial=4;a.show('photo');document.querySelector('#app').classList.add('photo-hidden');g.spawn(2,'taxi',0);for(let i=0;i<180;i++)g.tick();g.timeOfDay=.41;})()`);
     const budgets=[];
     await evaluate(`(()=>{const a=__traffino,g=a.game;g.triggerEvent('works',2);a.view.render(g,0,a.viewSettings());a.photoSetting('subject',3);})()`);
-    await wait('Math.abs(__traffino.view.currentZoom-4)<.03');
+    await waitForCamera('Math.abs(__traffino.view.currentZoom-4)<.03');
     check('two helmeted workers wait off road during the warning',await evaluate('__traffino.game.event.phase==="warning"&&__traffino.view.crowd.at(-1).body.count===2'));
     await evaluate(`(()=>{const a=__traffino,g=a.game;g.updateEvent(4);g.updateEvent(.02);a.view.render(g,0,a.viewSettings());a.photoSetting('subject',3);document.querySelector('#app').classList.add('photo-hidden');})()`);
     check('worksite deploys on the closed exit within scene budget',await evaluate('__traffino.game.event.phase==="active"&&__traffino.view.crowd.at(-1).body.count===2&&__traffino.view.renderer.info.render.calls<140'));
-    await wait('Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');await shot('roadworks','webp');
+    await waitForCamera('Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');await shot('roadworks','webp');
     await evaluate(`(()=>{const a=__traffino,g=a.game;g.event=null;g.clearTraffic();g.signals.fill(false);const runner=g.spawn(0,'reckless',0);while(runner.runnerAt===null&&g.time<20)g.tick();g.spawn(1,'car',0);for(let i=0;i<204;i++)g.tick();g.command({type:'toggle',direction:1});for(let i=0;i<300&&!g.stats.collisions;i++)g.tick();a.view.render(g,0,a.viewSettings());a.photoSetting('subject',3);document.querySelector('#app').classList.add('photo-hidden');})()`);
     check('two actual wrecks and an incident camera after running red',await evaluate('__traffino.game.vehicles.filter(v=>v.active&&v.crashLeft>0).length===2&&!!document.querySelector(\'[data-photo="subject"] option[value="3"]\')'));
-    await wait('Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');await shot('collision-scene','webp');
+    await waitForCamera('Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');await shot('collision-scene','webp');
     await evaluate(`(()=>{const a=__traffino,g=a.game;g.director=false;g.clearTraffic();a.show('photo');document.querySelector('#app').classList.add('photo-hidden');const kinds=Object.keys(a.view.models);kinds.forEach((kind,i)=>{const v=g.spawn(i%4,kind,i%3);if(v){v.s=30;v.x=[-1.8,14,1.8,-14][i%4]+(i%4%2?Math.floor(i/4)*4:0);v.z=[-14,-1.8,14,1.8][i%4]+(i%4%2?0:Math.floor(i/4)*4);v.dx=i%4===1?-1:i%4===3?1:0;v.dz=i%4===0?1:i%4===2?-1:0;v.speed=4;}});g.waitingPeople=[3,2,1,2];g.people[0].active=true;Object.assign(g.people[0],{x:1,z:-6.8,t:.5,direction:0});g.signals[0]=true;g.signals[2]=true;})()`);
     for(const [subject,name] of [[1,'officer'],[2,'residents']]){
       await evaluate(`(()=>{const a=__traffino;a.photoSetting('subject',${subject});a.game.timeOfDay=.41;a.game.time=7.1;if(${subject}===1){a.view.event('directionOpened',{direction:0});a.game.time+=.48;a.view.heroAngle=a.view.heroFacing;a.view.baseAngle=a.view.heroFacing-.16;}document.querySelector('#app').classList.add('photo-hidden');})()`);
-      await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.035&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.015');
+      await waitForCamera('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.035&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.015');
       if(name==='residents')check('street portrait keeps pavement in front of the camera at the lower edge',await evaluate(`(()=>{const v=__traffino.view;v.roadRay.setFromCamera({x:0,y:-1},v.camera);return v.roadRay.ray.intersectPlane(v.roadPlane,v.projected)!==null;})()`));
       await shot('model-'+name,'webp');
     }
     await evaluate('__traffino.photoSetting("subject",0);document.querySelector("#app").classList.add("photo-hidden")');
-    await wait('Math.abs(__traffino.view.currentZoom-1)<.03');
+    await waitForCamera('Math.abs(__traffino.view.currentZoom-1)<.03');
     for(const [name,time] of [['day',.42],['sunset',.75],['night',.94]]){await evaluate(`__traffino.game.timeOfDay=${time}`);await sleep(250);await shot('city-'+name);if(name==='day')await shot('town-city','webp');}
     for(const quality of ['low','medium','high']){await evaluate(`(()=>{const a=__traffino;a.view.quality('${quality}');a.view.render(a.game,.016,a.viewSettings());})()`);const info=await evaluate(`(()=>{const v=__traffino.view;return {quality:'${quality}',calls:v.renderer.info.render.calls,triangles:v.renderer.info.render.triangles,geometries:v.renderer.info.memory.geometries,textures:v.renderer.info.memory.textures,finite:[v.cars,v.lights,...v.crowdBatches].every(m=>Array.from(m.instanceMatrix.array.slice(0,m.count*16)).every(Number.isFinite)),counts:{cars:v.cars.count,lights:v.lights.count,people:v.crowdBatches.reduce((sum,m)=>sum+m.count,0)}}})()`);check(quality+' bounded finite rendering',info.finite&&info.calls<140&&info.counts.cars<=112*55&&info.counts.lights<=112*10);budgets.push(info);await shot('night-'+quality);}
     await evaluate(`(()=>{const a=__traffino;a.view.quality('medium');a.game.timeOfDay=.42;a.view.zoom=3.2;a.view.baseAngle=.1;})()`);await sleep(500);await shot('vehicle-detail');
@@ -1018,7 +1100,7 @@ try {
       check(mode+' keeps every wheel and light within GPU buffers at full traffic capacity',full);
     }
     await evaluate('__traffino.show("menu");__traffino.action("progress");__traffino.action("postView")');
-    await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.04&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+    await waitForCamera('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.04&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
     await shot('station-detail');
     await evaluate('__traffino.action("back");__traffino.show("photo")');
     check('low quality reduces triangles',budgets[0].triangles<budgets[1].triangles);
@@ -1108,7 +1190,7 @@ try {
     await click('#skill-survey');
     await evaluate('document.querySelector(".talent-title").scrollIntoView({block:"start"})');
     await shot('talents','webp');
-    await click('[data-action="postView"]');await wait('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.04&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
+    await click('[data-action="postView"]');await waitForCamera('Math.abs(__traffino.view.currentZoom-__traffino.view.zoom)<.04&&Math.abs(__traffino.view.cameraAngle-(__traffino.view.baseAngle+.42))<.02');
     check('tour shows equipped station',await evaluate('__traffino.view.inspectPost&&__traffino.view.postSkills.size===4'));
     await shot('duty-station');await click('[data-action="back"]');
     await viewport(390,844);await learn('rhythm');

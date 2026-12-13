@@ -353,7 +353,7 @@ Object.assign(strings.en,{
 Object.assign(strings.ru,{scene_collision:'Столкновение',scene_jam:'Затор',scene_pedestrian:'На переходе',watchIncident:'Смотреть повтор',incidentTime:'Время до происшествия',ranRed:'На красный',entered:'На зелёный'});
 Object.assign(strings.en,{scene_collision:'Collision',scene_jam:'Gridlock',scene_pedestrian:'Crosswalk',watchIncident:'Watch replay',incidentTime:'Time before incident',ranRed:'Ran red',entered:'On green'});
 Object.assign(strings.ru,{
-  gradeReward:'Новый заказ',fair:'Луна-парк',wheel:'Колесо обозрения',platform:'Посадка в автобус',boarded:'Пассажиры',
+  animateTown:'Оживить город',freezeTown:'Остановить город',visit:'Прогулка',square:'Ратуша и фонтан',lighthouse:'Маяк и буксир',tourTime:'Время суток',gradeReward:'Новый заказ',fair:'Луна-парк',wheel:'Колесо обозрения',platform:'Посадка в автобус',boarded:'Пассажиры',
   fairRun:'После ярмарки',fairLock:'Нужен инспектор округа',
   fairRunBrief:'Переведи троих гостей по северной зебре. Выпусти автобус с ромбом. Он заберёт группу и должен уехать с карты в срок.',
   fairStart:'Гости у зебры',fairHint:'Нажми на северную зебру или {key}. Машины остановятся.',
@@ -362,7 +362,7 @@ Object.assign(strings.ru,{
   coach_fair:'Дай гостям перейти заранее. Пока они идут, выбери въезд с ромбом. После посадки оставь автобусу ещё четыре секунды на выезд.'
 });
 Object.assign(strings.en,{
-  gradeReward:'New assignment',fair:'Funfair',wheel:'Ferris wheel',platform:'Bus stop',boarded:'Passengers',
+  animateTown:'Play scene',freezeTown:'Freeze scene',visit:'Explore',square:'Town hall square',lighthouse:'Lighthouse and tug',tourTime:'Time of day',gradeReward:'New assignment',fair:'Funfair',wheel:'Ferris wheel',platform:'Bus stop',boarded:'Passengers',
   fairRun:'After the fair',fairLock:'District inspector required',
   fairRunBrief:'Guide three guests across the north crossing. Release the marked coach. It must collect the group and leave the map on time.',
   fairStart:'Guests waiting',fairHint:'Tap the north crossing or press {key} to stop traffic.',

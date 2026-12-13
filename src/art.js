@@ -489,13 +489,20 @@ function drawQuay(v, g, e) {
   v.quayTarget={x:21.4,z:-17};
   // The east approach continues over a causeway between the two basins.
   for (const side of [-1, 1]) {
-    const length = e - 5.4;
-    const center = side * (5.4 + length / 2);
-    v.box(g,e-3,.24,center,5.9,.18,length,0x42989f);
-    for(let i=0;i<9;i++){
-      const z=side*(6.6+i*2.3);
-      if(side===1&&z>9&&z<18||side===-1&&z<-8)continue;
-      v.box(g,e-1.75-(i%3)*1.2,.35,z,i%2?.85:1.4,.035,.10,0x9bd6cb).userData.ripple=i;
+    const length=e-6.46,center=side*(e-length/2);
+    // A cutaway edge, dark beside the pilings, with a bright line of ripples between hull and pier.
+    v.box(g,e-2.95,.05,center+side*.045,6.1,.48,length+.09,0x206477);
+    v.box(g,e-3,.245,center,5.95,.18,length,0x389da6);
+    v.box(g,e-5.37,.337,center,1.21,.016,length-.09,0x28828b);
+    v.box(g,e-3,.285,side*6.43,6.03,.31,.16,0x935e48);
+    for(let i=0;i<18;i++){
+      const z=side*(7.1+i*1.16);
+      for(const bank of [-1,1]){
+        if(side>0&&bank<0&&i>=3&&i<=9)continue;
+        const x=e-3+bank*(2.25+.14*Math.sin(i*1.5));
+        v.box(g,x,.365,z,.24+.17*(i%3),.023,.074,i%2?0x83d6ce:0x5abebb).userData.ripple=i*2.7+bank;
+        if(i%3===0)v.box(g,x-.08,.364,z+side*.19,.22,.022,.053,0xb5ece0).userData.ripple=i*2.7+bank;
+      }
     }
     // The two stevedores work in gaps in the quay rail.
     const sections=side===1?[[6.2,10.36],[17.78,26.8]]:[[6.2,7.23],[9.46,17.5],[19.79,26.8]];
@@ -503,9 +510,17 @@ function drawQuay(v, g, e) {
       const count=Math.ceil((b-a)/3.12);
       for(let j=0;j<=count;j++)v.box(g,e-6.15,.83,side*(a+(b-a)*j/count),.24,1.28,.24,p.cream);
       v.box(g,e-6.15,1.25,side*(a+b)/2,.15,.12,b-a,p.glass);
+      v.box(g,e-5.99,.40,side*(a+b)/2,.29,.26,b-a,0x905e47);
+      for(let j=0;j<count;j++){
+        const z=side*(a+(b-a)*(j+.5)/count);
+        v.mesh(g,'cylinder',e-5.85,.56,z,.31,.72,.31,0x624b42);
+        v.mesh(g,'cylinder',e-5.85,.92,z,.36,.10,.36,p.yellow);
+        v.mesh(g,'torus',e-5.65,.53,z,.67,.67,.67,p.ink).rotation.y=Math.PI/2;
+      }
     }
   }
   const x=e-3, z=23;
+  v.lighthouseTarget={x,z:19.2};
   v.mesh(g,'cylinder',x,.60,z,4.2,.52,4.2,p.stone);
   for(let i=0;i<5;i++){
     const diameter=2.65-.19*i;
@@ -523,6 +538,13 @@ function drawQuay(v, g, e) {
     v.box(g,x,1.35+i*2.2,z+r,.49,.59,.19,p.ink);
     v.box(g,x,1.35+i*2.2,z+r+.105,.324,.414,.061,p.cream).material=v.windowMaterial;
   }
+  for(let i=0;i<5;i++){
+    const a=1+i*1.26;
+    v.mesh(g,'cylinder',x+Math.sin(a)*1.88,.64,z+Math.cos(a)*1.88,.24,.21,.24,p.glass);
+  }
+  v.box(g,x+1.23,1.24,z,.24,1.12,.84,p.cream);
+  v.box(g,x+1.36,1.24,z,.09,1,.65,0x366273);
+  v.mesh(g,'sphere',x+1.43,1.24,z+.19,.10,.10,.10,p.yellow);
   v.mesh(g,'cylinder',x,7.28,z,1.55,1.1,1.55,p.yellow).material=v.lampMaterial;
   for(const offset of [-.81,.81])v.box(g,x+offset,7.28,z,.16,1.2,.15,p.ink);
   v.mesh(g,'cylinder',x,8,z,2.45,.34,2.45,p.coral);
@@ -530,19 +552,31 @@ function drawQuay(v, g, e) {
   v.mesh(g,'sphere',x,8.975,z,.258,.28,.258,brassColor);
   for(let plank=0;plank<13;plank++)
     v.box(g,e-5.25,.67,11.2+plank*.49,1.65,.25,.47,plank%3?p.stone:0xbe8562);
-  for(const postZ of [11.1,14.1,17.1])
+  for(const postZ of [11.1,14.1,17.1]){
     v.mesh(g,'cylinder',e-4.48,.72,postZ,.32,1.35,.32,p.glass);
+    v.mesh(g,'cylinder',e-4.48,1.41,postZ,.34,.11,.34,p.yellow);
+    if(postZ!==14.1){
+      v.mesh(g,'cylinder',e-4.48,1.62,postZ,.23,.33,.23,p.cream).material=v.lampMaterial;
+      v.mesh(g,'cone',e-4.48,1.85,postZ,.43,.16,.43,p.ink);
+    }
+  }
   const boatX=e-2.52, boatZ=14,boatStart=g.children.length;
   v.mesh(g,'sphere',boatX,.71,boatZ,2.75,1.15,6.25,p.glass);
   v.box(g,boatX,1.19,boatZ,2.3,.31,4.9,p.cream);
   v.box(g,boatX,1.93,boatZ+.6,1.72,1.22,1.98,p.mint);
-  v.box(g,boatX,2.15,boatZ+1.61,1.42,.50,.08,p.glass);
+  for(const end of [-1,1]){
+    v.box(g,boatX,2.15,boatZ+.6+end*1.01,1.42,.50,.08,p.glass).material=v.shopWindowMaterial;
+    for(const off of [-.61,0,.61])v.box(g,boatX+off,2.15,boatZ+.6+end*1.065,.063,.55,.06,p.cream);
+  }
   v.box(g,boatX,2.64,boatZ+.60,2.03,.20,2.23,p.coral);
+  v.mesh(g,'cylinder',boatX,3.10,boatZ+.65,.095,.85,.095,p.cream);
+  v.mesh(g,'sphere',boatX,3.55,boatZ+.65,.19,.19,.19,p.yellow).material=v.lampMaterial;
+  v.mesh(g,'torus',boatX,1.34,boatZ-1.83,.77,.77,.77,p.coral).rotation.x=Math.PI/2;
   v.mesh(g,'cylinder',boatX,2.2,boatZ-1.0,.59,1.55,.59,p.ink);
   v.mesh(g,'cylinder',boatX,2.90,boatZ-1.0,.66,.30,.66,p.yellow);
   for(const side of [-1,1]){
     for(let i=0;i<3;i++)v.mesh(g,'torus',boatX+side*1.28,.82,boatZ-1.5+i*1.5,.57,.57,.57,p.ink).rotation.y=Math.PI/2;
-    v.box(g,boatX+side*.866,2.1,boatZ+.62,.07,.53,1.31,p.glass);
+    v.box(g,boatX+side*.866,2.1,boatZ+.62,.07,.53,1.31,p.glass).material=v.shopWindowMaterial;
     v.box(g,boatX+side*.902,2.1,boatZ+.62,.062,.59,.086,p.cream);
   }
   for(const part of g.children.slice(boatStart))part.userData.bob=true;
@@ -573,9 +607,16 @@ function drawQuay(v, g, e) {
       for(const dz of [-2.7,.3,2.6])v.mesh(g,'torus',bx+side*1.64,.78,bz+dz,.73,.73,.73,p.ink).rotation.y=Math.PI/2;
     }
     v.box(g,bx,1.48,bz+3.67,2.13,.91,1.62,ship.color);
-    v.box(g,bx,1.77,bz+3.67,2.16,.33,1.65,p.glass);
+    v.box(g,bx,1.77,bz+3.67,2.16,.33,1.65,p.glass).material=v.shopWindowMaterial;
     v.box(g,bx,2.01,bz+3.67,2.32,.17,1.83,p.cream);
-    v.mesh(g,'torus',bx+1.09,1.47,bz+3.59,.66,.66,.66,p.coral).rotation.y=Math.PI/2;
+    for(const side of [-1,1]){
+      v.mesh(g,'torus',bx+side*1.12,1.43,bz+3.59,.62,.62,.62,p.coral).rotation.y=Math.PI/2;
+      for(const dz of [-.21,.21])v.box(g,bx+side*1.125,1.43,bz+3.59+dz,.14,.065,.114,p.white);
+    }
+    v.mesh(g,'cylinder',bx-.48,2.46,bz+3.38,.074,.83,.074,p.ink);
+    v.box(g,bx-.48,2.69,bz+3.72,.05,.29,.64,ship.color);
+    v.mesh(g,'sphere',bx-.48,2.93,bz+3.38,.16,.16,.16,p.cream).material=v.lampMaterial;
+    for(const side of [-1,1])v.mesh(g,'cylinder',bx+side*.53,1.135,bz-4.21,.18,.24,.18,p.ink);
     for(const side of [-1,1])v.box(g,bx+side*1.09,1.76,bz+3.68,.07,.35,.08,p.cream);
     for(const side of [-1,0,1])v.box(g,bx+side*.88,1.76,bz+2.84,.085,.38,.07,p.cream);
     v.mesh(g,'cylinder',bx+.62,2.31,bz+3.90,.37,.69,.37,p.ink);
@@ -584,19 +625,31 @@ function drawQuay(v, g, e) {
   }
   for(const [cx,cy,cz,color] of [[12.8,1.15,-12,p.mint],[12.8,1.15,-15,p.coral],[12.8,3.05,-15,p.yellow]]) {
     v.box(g,cx,cy,cz,4.6,1.85,2.1,color);
-    for(let rib=-2;rib<=2;rib+=.5)v.box(g,cx+rib,cy,cz+1.06,.10,1.6,.12,color);
+    for(const side of [-1,1]){
+      for(let rib=-2;rib<=2;rib+=.5)v.box(g,cx+rib,cy,cz+side*1.06,.10,1.6,.12,color);
+      v.box(g,cx+side*2.31,cy,cz,.06,1.68,1.94,p.glass);
+      for(const leaf of [-1,1]){
+        v.box(g,cx+side*2.355,cy,cz+leaf*.47,.065,1.55,.88,color);
+        v.box(g,cx+side*2.4,cy,cz+leaf*.24,.06,1.55,.06,p.cream);
+        v.box(g,cx+side*2.425,cy-.35,cz+leaf*.34,.065,.06,.24,p.ink);
+      }
+    }
   }
 }
 
+const sampleLoads=[{sailing:'gullCargo',bay:1,liftAt:0},{sailing:'waveCargo',bay:1,liftAt:1}];
 export function drawPortCrane(v,game){
   const box=(x,y,z,w,h,d,c,rz=0)=>v.instance(v.cars,x,y,z,w,h,d,c,0,0,rz);
   const homeZ=-17.5,shore=18.6,deck=24.8,high=4.8;
   let z=homeZ,x=shore,hook=high,workingBerth=null;
   // The spreader returns home before the next accepted container can use the crane.
   const ease=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
-  if(game.mode==='dockRun')for(const order of game.orders){
+  // In the district preview, run the same lifts backwards to unload, without issuing orders.
+  const tour=game.liveTour!==undefined;
+  const phase=tour?2-Math.abs(2-(game.time/HOIST_SECONDS+.29)%4):0;
+  if(tour||game.mode==='dockRun')for(const order of tour?sampleLoads:game.orders){
     if(order.liftAt===undefined)continue;
-    const t=(game.time-order.liftAt)/HOIST_SECONDS,ship=SAILINGS[order.sailing];
+    const t=tour?phase-order.liftAt:(game.time-order.liftAt)/HOIST_SECONDS,ship=SAILINGS[order.sailing];
     const bay=ship.z-3+order.bay*2.35;
     const quayTop=1.48, deckTop=2.28;
     let cx=t>=.76?deck:shore,top=t>=.76?deckTop:quayTop;
@@ -628,6 +681,13 @@ export function drawPortCrane(v,game){
   }
   box(16.42,5.70,z+1.24,1.21,.95,1.14,PALETTE.glass);
   box(16.42,6.22,z+1.24,1.35,.13,1.28,PALETTE.cream);
+  box(16.42,5.32,z+1.24,1.32,.27,1.24,PALETTE.yellow);
+  for(const side of [-1,1]){
+    for(const edge of [15.52,26.06])box(edge,6.69,z+side*.69,.18,1.02,.21,PALETTE.ink);
+    for(const end of [-1,1])box(16.42+end*.59,5.79,z+1.24+side*.54,.078,.75,.084,PALETTE.cream);
+    box(x+side*.65,hook+.20,z,.24,.095,1.85,PALETTE.ink);
+  }
+  v.instance(v.lights,16.42,6.43,z+1.24,.26,.24,.26,workingBerth?0xff9326:0x99d3b0);
   box(x,6.22,z,1.33,.40,1.68,PALETTE.ink);
   for(const side of [-1,1])box(x+side*.55,(6.04+hook+.14)/2,z,.046,6.04-hook-.14,.046,PALETTE.ink);
   box(x,hook+.10,z,1.58,.16,2.10,PALETTE.yellow);
@@ -1201,7 +1261,7 @@ export function buildCity(v) {
 }
 
 export function animateCity(v,game,night){
-  const still=v.reducedMotion||v.qualityLevel==='low',time=still?0:game.time;
+  const still=game.liveTour===undefined&&(v.reducedMotion||v.qualityLevel==='low'),time=still?0:game.time;
   if(v.map.id==='fair'){
     animateFair(v,time,night);
     if(v.qualityLevel!=='low'){
@@ -1213,6 +1273,16 @@ export function animateCity(v,game,night){
       v.person(-19.42+4.83*Math.sin(time*.41),-7.12,56,time,Math.abs(stride),Math.atan(stride*13));
     }
   }
+  if(v.map.id==='harbor'&&night>.05){
+    const x=v.lighthouseTarget.x,z=23,a=time*.94;
+    const lens=x+.82*Math.sin(a),depth=z+.82*Math.cos(a);
+    const glow=2.2+4*Math.max(0,Math.cos(a-v.cameraAngle))**6;
+    v.instance(v.lights,lens,7.36,depth,.73,.68,.12,0xffedac,0,a);
+    v.instance(v.lightPools,lens,7.36,depth,glow*1.6,glow,1,0xffdd85,0,v.cameraAngle);
+    v.instance(v.lightPools,x,.38,19.35,2.4,4,1,0xffca79,-Math.PI/2);
+    for(const z of [11.1,17.1])v.instance(v.lightPools,23.52,.83,z,3.8,3.8,1,0xffc674,-Math.PI/2);
+    for(const berth of Object.values(SAILINGS))v.instance(v.lightPools,21.67,.37,berth.z+3.46,4,4,1,0xffbf73,-Math.PI/2);
+  }
   if(v.map.lift)drawLiftBridge(v,game.highway,time,night);
   if(time!==v.lastBreeze){
     v.lastBreeze=time;
@@ -1221,7 +1291,7 @@ export function animateCity(v,game,night){
       const m=batch.instanceMatrix.array,at=index*16+12;
       if(bob)m[at+1]=y+.052*Math.sin(time*1.72);
       else if(ripple!==undefined){
-        m[at]=x+.71*Math.sin(time*.91+ripple);
+        m[at]=x+(v.map.id==='harbor'?.19:.71)*Math.sin(time*.91+ripple);
         m[at+2]=z+.079*Math.cos(time*1.6+ripple);
       }else{
         const bend=.018*y*(Math.sin(time*1.57+wind)+.35*Math.sin(time*2.42+wind));

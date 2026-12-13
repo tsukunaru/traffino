@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { HIGHWAY,updateConvoy } from '../src/highway.js';
 import { Simulation } from '../src/simulation.js';
-import { buildCity,sidewalkWalker,vehicleParts,lightPhase,SKY } from '../src/art.js';
+import { buildCity,drawPortCrane,sidewalkWalker,vehicleParts,lightPhase,SKY } from '../src/art.js';
 import { figureParts, joints, residents, paintUniform } from '../src/figures.js';
-import { INTERSECTIONS,SAILINGS,VEHICLES } from '../src/config.js';
+import { INTERSECTIONS,SAILINGS,VEHICLES,HOIST_SECONDS } from '../src/config.js';
 import {indicator} from '../src/routes.js';
 test('all vehicle silhouettes fit the fixed instance pools and have lights',()=>{
   for(const kind of Object.keys(VEHICLES)){const parts=vehicleParts(kind);assert.ok(parts.filter(p=>p.role==='body').length<=55,kind);assert.ok(parts.filter(p=>p.role!=='body').length<=10,kind);assert.ok(parts.some(p=>p.role==='headlight'),kind);for(const p of parts)for(const key of ['x','y','z','sx','sy','sz'])assert.ok(Number.isFinite(p[key])&&(key.length<2||p[key]>0),kind+key);}
@@ -36,6 +36,19 @@ test('turn lamps follow the route, stop after the turn and switch to hazards for
   car.s=12;assert.equal(indicator(car,.1),0);
   car.broken=2;assert.equal(indicator(car,.1),2);
   assert.equal(vehicleParts('taxi').filter(p=>p.role==='indicator').length,4);
+});
+
+test('the preview crane loads and unloads both ships without changing any orders',()=>{
+  const game={liveTour:true,orders:[],time:0},cargo=[];
+  const view={person(){},instance(batch,x,y,z,w,h,d){
+    if(w===1.57&&h===1.16) cargo.push({x,y,z});
+  }};
+  for(const [phase,positions] of [[0,[18.6,18.6]],[1,[24.8,18.6]],[2,[24.8,24.8]],[3,[24.8,18.6]],[4,[18.6,18.6]]]){
+    game.time=(phase+4-.29)*HOIST_SECONDS;cargo.length=0;
+    drawPortCrane(view,game);
+    assert.deepEqual(cargo.map(c=>c.x),positions);
+  }
+  assert.deepEqual(game.orders,[]);
 });
 
 function clearance(map){

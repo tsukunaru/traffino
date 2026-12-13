@@ -16,9 +16,9 @@ export const BALANCE = {
   emergencyReputation: 10, emergencyPenalty: 80, collisionPenalty: 100,
 };
 export const INTERSECTIONS = [
-  { id: 'garden', extent: 25, entry: 6, lane: 1.7, width: 6.8, unlock: 0, ground: 0xaac6ab },
-  { id: 'harbor', extent: 27, entry: 6.7, lane: 1.9, width: 7.6, unlock: 420, ground: 0xa7c3c2 },
-  { id: 'fair', extent: 26, entry: 6, lane: 1.7, width: 6.8, unlock: 900, ground: 0xbca7ae },
+  { id: 'garden', landmark: 'square', extent: 25, entry: 6, lane: 1.7, width: 6.8, unlock: 0, ground: 0xaac6ab },
+  { id: 'harbor', landmark: 'quay', extent: 27, entry: 6.7, lane: 1.9, width: 7.6, unlock: 420, ground: 0xa7c3c2 },
+  { id: 'fair', landmark: 'wheel', extent: 26, entry: 6, lane: 1.7, width: 6.8, unlock: 900, ground: 0xbca7ae },
 ];
 export const VEHICLES = {
   car: { length: 2.8, width: 1.35, speed: 7.2, accel: 3.8, brake: 7, weight: 45, rarity: 'common', color: 0xd97458 },

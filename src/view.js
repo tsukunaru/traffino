@@ -10,6 +10,14 @@ import { insideWorkZone } from './highway.js';
 import { drawRoadSite, drawHazards, drawImpactRoutes, drawSignalPaddle } from './incidents.js';
 
 const carPaint=[VEHICLES.car.color,0x699eab,0xeccfad,0x88aa80,0xa08397,0x526783];
+// Orthographic framing: orbit radius, camera height and height of the point in focus.
+const framing={
+  officer:[3.4,3.18,1.78],street:[8.5,6.9,1.28],crewFocus:[8.5,6.9,1.28],tram:[8.5,4.65,1.28],
+  incident:[11,9,1.3],replay:[44,32.1,1.3],quay:[16,14,2.4],post:[46,34,2.5],
+  wheel:[25,15,7.68],platform:[13,10.3,1.28],square:[23,15,5.25],lighthouse:[19,13,3.68]
+};
+const busStop={x:3.37,z:-FAIR.stop},square={x:-16,z:-14};
+
 export class CityView {
   constructor(host,map,career={learned:[],certified:[]}) {
     this.postSkills=new Set([...career.learned,...career.certified]);
@@ -508,7 +516,7 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
     if(this.lastUniform!==settings.selectedCosmetic){this.lastUniform=settings.selectedCosmetic;paintUniform(this.officerParts,COSMETICS.find(c=>c.id===this.lastUniform)?.color??0x32675f);}
     if(game.time>this.heroUntil)this.heroState='idle';const state=game.recorded?'idle':this.heroState;this.heroAngle+=(THREE.MathUtils.euclideanModulo(this.heroFacing-this.heroAngle+Math.PI,Math.PI*2)-Math.PI)*Math.min(1,dt*7);this.character.rotation.y=this.heroAngle;
     this.heroBody.position.y=state==='celebrate'?Math.abs(Math.sin(game.time*10))*.19:Math.sin(game.time*2)*.018;this.heroBody.rotation.z=state==='collision'?Math.sin(game.time*18)*.15:state==='relief'?.07:0;
-    this.heroClock=(this.heroClock??0)+Math.min(.1,dt);if(!step&&state==='idle')this.heroBody.position.y=Math.sin(this.heroClock*2)*.018;
+    this.heroClock=game.liveTour!==undefined?game.time:(this.heroClock??0)+Math.min(.1,dt);if(!step&&state==='idle')this.heroBody.position.y=Math.sin(this.heroClock*2)*.018;
     this.arm.rotation.z=state==='stop'?-2.48:state==='danger'?-1.25:state==='celebrate'?-2.5:state==='collision'?-2:Math.sin(game.time*2)*.04;this.batonArm.rotation.z=state==='go'?1.4:state==='danger'?1.7:state==='celebrate'?2.5:state==='collision'?2:night>.5?.18:.32;this.batonArm.rotation.x=state==='go'?Math.sin(game.time*14)*.23:-.38;this.heroBody.rotation.x=state==='idle'&&night>.5?.07:0;
     const directing=state==='go'||state==='stop';
     const elapsed=game.time-(this.heroStart??0);
@@ -534,9 +542,13 @@ vec2 bendYZ(vec2 v,float angle){float c=cos(angle),s=sin(angle);return vec2(c*v.
       else if(game.stats.pupils===3){const [x,z]=SCHOOL_PATH.at(-1);this.streetTarget.set(x,0,z);}
       else game.queuePoint(0,0,this.streetTarget);
     }
-    const wheel=this.photoSubject==='wheel',platform=this.photoSubject==='platform';
-    const target=wheel?this.wheelPosition:platform?{x:3.37,z:-FAIR.stop}:this.photoSubject==='tram'?game.tram:this.photoSubject==='crewFocus'?game.urgentVehicle:this.photoSubject==='officer'?this.character.position:this.photoSubject==='street'?this.streetTarget:this.photoSubject==='incident'?this.incidentPoint:this.photoSubject==='quay'?this.quayTarget:this.inspectPost?this.postPosition:null, cx=target?.x??0, cz=target?.z??0;
-    const street=platform||this.photoSubject==='street'||this.photoSubject==='crewFocus'||this.photoSubject==='tram', distance=wheel?25:game.recorded?44:platform?13:street?8.5:this.photoSubject==='quay'?16:this.photoSubject==='incident'?11:this.photoSubject?3.4:46;
-    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,wheel?15:game.recorded?32.1:this.photoSubject?(platform?10.3:this.photoSubject==='tram'?4.65:street?6.9:this.photoSubject==='quay'?14:this.photoSubject==='officer'?3.18:9):this.inspectPost?34:48-(settings.shake?this.cameraImpulse*30:0),cz+Math.cos(this.cameraAngle)*distance);this.camera.lookAt(cx,wheel?7.68:this.photoSubject==='officer'?1.78:street?1.28:this.photoSubject==='quay'?2.4:this.inspectPost?2.5:1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
+    const subject=this.inspectPost?'post':this.photoSubject;
+    const target=subject==='wheel'?this.wheelPosition:subject==='platform'?busStop:subject==='square'?square:
+      subject==='tram'?game.tram:subject==='crewFocus'?game.urgentVehicle:subject==='officer'?this.character.position:
+      subject==='street'?this.streetTarget:subject==='incident'?this.incidentPoint:subject==='quay'?this.quayTarget:subject==='lighthouse'?this.lighthouseTarget:this.inspectPost?this.postPosition:null;
+    const cx=target?.x??0,cz=target?.z??0,frame=framing[game.recorded?'replay':subject];
+    const distance=frame?.[0]??46,height=frame?.[1]??(48-(settings.shake?this.cameraImpulse*30:0));
+    this.camera.position.set(cx+Math.sin(this.cameraAngle)*distance+shake,height,cz+Math.cos(this.cameraAngle)*distance);
+    this.camera.lookAt(cx,frame?.[2]??1.3,cz);this.camera.updateMatrixWorld();this.renderer.render(this.scene,this.camera);
   }
 }

@@ -241,12 +241,25 @@
 .contract-card:nth-child(4){background:#fff0d6;border-top-color:#bd5137}
 .panel-wrap .contract-card:nth-child(4) .contract-art{background-image:linear-gradient(#ffdaa940,#ffd39391),url('assets/ui-map.webp')}
 .contract-card:nth-child(5){background:#f8e6e9;border-top-color:#994767}
-.panel-wrap .contract-card:nth-child(5) .contract-art{background-image:linear-gradient(#462c5477,#72345344),url('assets/district-fair.webp')}
+.panel-wrap .contract-card:nth-child(5) .contract-art{background-image:linear-gradient(#462c5477,#72345344),url('assets/ui-map.webp')}
 .contract-card>button{margin-bottom:4px}
 @media(min-width:1160px){
   .contract-list{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
   .contract-card{padding:12px;gap:7px}
   .contract-card>button{font-size:14px;padding-inline:8px}
+}
+
+/* District postcards are available before the player qualifies for a shift. */
+.choice-grid.districts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.districts .postcard{display:block;position:relative;padding:0;border:2px solid #fff9e7;overflow:hidden;border-radius:12px;background:#1a493e;box-shadow:0 2px #ad9168}
+.districts .postcard img{margin:0;border-radius:0;max-height:none;object-fit:cover}
+.districts .postcard span{display:flex;align-items:center;gap:6px;position:absolute;bottom:7px;left:8px;padding:4px 10px 4px 6px;background:#153e37f5;color:#ffefbd;border-radius:8px;border:1px solid #ebc783}
+.districts .postcard .art-icon,.tour-time .art-icon{width:24px;height:24px}
+.districts h3{margin:13px 0 9px}
+.tour-time output{font-variant-numeric:tabular-nums}
+@media(max-width:680px){
+  .choice-grid.districts{grid-template-columns:1fr}
+  .districts .postcard img{max-height:180px}
 }
 
 /* Mixer and preferences */
@@ -345,6 +358,33 @@
 .photo-controls>span{display:flex;align-items:center;gap:7px}
 .photo-controls label{font-size:13px;font-weight:750}
 .photo-controls input{accent-color:#ffc85b}
+#app:has(.photo-controls) canvas{cursor:grab}
+#app:has(.photo-controls) canvas:active{cursor:grabbing}
+#app.in-tour:not(.photo-hidden){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.in-tour:not(.photo-hidden) :is(#world,#ui){position:relative;min-width:0;min-height:0;overflow:hidden}
+.in-tour .photo-controls{position:static;transform:none;width:100%;max-width:none;border:0;border-top:3px solid #e8b65b;border-radius:0;background:#163e38;box-shadow:none;padding:10px}
+.in-tour .photo-controls input{width:clamp(72px,7vw,125px);height:32px;margin:0}
+.in-tour .photo-controls button{padding:8px 12px;min-height:38px}
+.in-tour .photo-controls .tour-motion{padding:4px;min-width:40px;background:#ffda80}
+.tour-motion .art-icon{width:28px;height:28px}
+@media(max-width:1259px){
+  .in-tour .photo-controls label{gap:4px}
+  .in-tour .photo-controls>span{display:none}
+}
+@media(max-width:1000px){
+  .in-tour .photo-controls{gap:8px;padding:8px}
+  .in-tour .photo-controls label{font-size:12px}
+  .in-tour .photo-controls button{font-size:12px;padding:6px 9px}
+}
+@media(max-width:530px){
+  .in-tour:not(.photo-hidden) .photo-controls{display:grid;grid-template-columns:42px 1fr 1fr;gap:6px 9px;padding:9px 12px}
+  .in-tour .photo-controls label{min-width:0;justify-content:space-between}
+  .in-tour .photo-controls label:first-of-type,.in-tour .tour-time{grid-column:1/-1}
+  .in-tour .photo-controls label:nth-of-type(2){grid-column:1/3}
+  .in-tour .photo-controls input{width:100%;max-width:none;min-width:0;flex:1}
+  .in-tour .photo-controls select{flex:1;max-width:none;min-width:0;min-height:34px}
+  .in-tour .photo-controls button{padding:5px}
+}
 .photo-controls select{max-width:180px}
 .post-label{box-shadow:0 3px #805a32,0 7px 15px #26241944}
 .pause-card,.confirm-overlay section{max-height:100%;overflow:auto}
@@ -389,7 +429,8 @@
   .pause-card>.art-icon,.results>.art-icon,.confirm-overlay section>.art-icon{width:40px;height:40px;margin-bottom:6px}
   .pause-card .button-row button{font-size:13px;gap:4px;padding:8px}
   .pause-card p{font-size:13px}
-  .photo-controls{gap:6px;max-height:91%;overflow:auto}
+  .photo-controls{gap:6px}
+  #app:not(.in-tour) .photo-controls{max-height:91%;overflow:auto}
 }
 @media(max-width:520px){
   .in-game .hud{gap:4px}

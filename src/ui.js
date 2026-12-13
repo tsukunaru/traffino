@@ -18,7 +18,7 @@ export function icon(name,dialogue=false) {
   const i=art[name];
   return `<i aria-hidden="true" class="art-icon${i>=16?' art-controls':''}" style="background-position:${i%4*100/3}% ${Math.floor(i%16/4)*100/3}%"></i>`;
 }
-export const PHOTO_SUBJECTS=['district','officer','street','incident','quay','crewFocus','tram','wheel','platform'];
+export const PHOTO_SUBJECTS=['district','officer','street','incident','quay','crewFocus','tram','wheel','platform','square','lighthouse'];
 export class UI {
   constructor(app) {this.app=app;this.root=document.querySelector('#ui');this.toastElement=document.querySelector('#toast');this.selectedSkills={};this.hudRefs=null;this.lastAnnouncement='';this.root.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(b&&!b.disabled)app.action(b.dataset.action,b.dataset.value,b);});this.root.addEventListener('input',e=>{if(e.target.matches('.mixer input[type=range]')){const percent=Math.round(e.target.value*100)+'%';e.target.nextElementSibling.value=percent;e.target.style.setProperty('--level',percent);}if(e.target.dataset.setting)app.setting(e.target.dataset.setting,e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?Number(e.target.value):e.target.value);if(e.target.dataset.photo)app.photoSetting(e.target.dataset.photo,Number(e.target.value));});}
   get t() {return translator(this.app.language);}
@@ -37,12 +37,12 @@ export class UI {
   render() {
     this.filmRefs=null;
     const a=this.app,t=this.t;document.documentElement.lang=a.language;document.title=a.language==='ru'?'Траффинини — Traffino':'Traffino';
-    document.querySelector('#app').className=a.screen==='menu'?'at-menu':a.screen==='gameplay'?'in-game':['photo','postView','incident'].includes(a.screen)?'in-photo':'in-panel';
+    document.querySelector('#app').className=a.tour?'in-photo in-tour':a.screen==='menu'?'at-menu':a.screen==='gameplay'?'in-game':['photo','postView','incident'].includes(a.screen)?'in-photo':'in-panel';
     this.hudRefs=null;
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
     else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1><p>${t('pauseHint')}</p>${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
-    else if(a.screen==='photo')this.root.innerHTML=`<div class="photo-controls"><span>${icon('camera')}${t('photo')}</span><label>${t('photoSubject')}<select data-photo="subject">${['district','officer','street',...(a.view.incidentPoint?['incident']:[]),...(a.view.map.id==='harbor'||a.view.map.lift?['quay']:[]),...(a.game.urgentVehicle?['crewFocus']:[]),...(a.game.tram?['tram']:[]),...(a.view.map.id==='fair'?['wheel']:[]),...(a.game.mode==='fairRun'?['platform']:[])].map(k=>`<option value="${PHOTO_SUBJECTS.indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${t(k==='quay'&&a.view.map.lift?'ferry':k==='street'&&a.game.highway?'bridgePost':k==='street'&&a.game.mode==='schoolRun'?'schoolRoute':k)}</option>`).join('')}</select></label><label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label><label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label><label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>${this.button(t('hideUI'),'hidePhoto')}${this.button(t('photoExit'),'exitPhoto')}</div><button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
+    else if(a.screen==='photo'){this.root.innerHTML=this.photo();if(a.tour)this.updateTourMotion();}
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
     else if(a.screen==='dispatch'||a.screen==='riverBrief')this.root.innerHTML=this.dispatch(a.screen==='riverBrief');
@@ -56,6 +56,34 @@ export class UI {
     if(a.progress.dirty&&a.screen!=='results'&&this.root.querySelector('.panel'))this.root.querySelector('.panel').insertAdjacentHTML('beforeend',this.button(t('retrySave'),'retrySave'));
     this.root.querySelector('h1')?.setAttribute('tabindex','-1');
     if(!['gameplay','photo','menu'].includes(a.screen))this.root.querySelector('h1')?.focus({preventScroll:true});
+  }
+  updateTourMotion(){
+    const playing=this.app.tour.liveTour,button=this.root.querySelector('[data-action=tourMotion]');
+    button.title=this.t(playing?'freezeTown':'animateTown');
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML=icon(playing?'pause':'play');
+  }
+  photo(){
+    const a=this.app,g=a.visibleGame(),t=this.t;
+    const subjects=['district','officer','street'];
+    if(a.view.incidentPoint)subjects.push('incident');
+    if(g.map.landmark)subjects.push(g.map.landmark);
+    if(g.map.lift)subjects.push('quay');
+    if(g.map.id==='harbor')subjects.push('lighthouse');
+    if(g.urgentVehicle)subjects.push('crewFocus');
+    if(g.tram)subjects.push('tram');
+    if(g.mode==='fairRun')subjects.push('platform');
+    const label=k=>t(k==='quay'&&g.map.lift?'ferry':k==='street'&&g.highway?'bridgePost':k==='street'&&g.mode==='schoolRun'?'schoolRoute':k);
+    const hour=Math.round(g.timeOfDay*24),stamp=String(hour).padStart(2,'0')+':00';
+    return `<div class="photo-controls"><span>${icon('camera')}${t(a.tour?g.map.id:'photo')}</span>
+      <label>${t('photoSubject')}<select data-photo="subject">${subjects.map(k=>`<option value="${PHOTO_SUBJECTS.indexOf(k)}" ${k===(a.view.photoSubject??'district')?'selected':''}>${label(k)}</option>`).join('')}</select></label>
+      <label>${t('rotate')}<input type="range" min="-3.14" max="3.14" step=".01" value="${a.view.baseAngle}" data-photo="angle"></label>
+      <label>${t('zoom')}<input type="range" min=".7" max="10" step=".01" value="${a.view.zoom}" data-photo="zoom"></label>
+      ${a.tour?`<label class="tour-time">${icon('clock')}<input type="range" min="0" max="23" value="${hour}" data-photo="hour" aria-label="${t('tourTime')}" aria-valuetext="${stamp}"><output>${stamp}</output></label>`
+        :`<label>${t('filter')}<select data-photo="filter">${['natural','warm','cool'].map((k,i)=>`<option value="${i}" ${i===(a.photoFilter??0)?'selected':''}>${t(k)}</option>`).join('')}</select></label>`}
+      ${a.tour?`<button class="tour-motion" data-action="tourMotion"></button>`:''}
+      ${this.button(t('hideUI'),'hidePhoto')}${this.button(t(a.tour?'back':'photoExit'),'exitPhoto')}</div>
+      <button class="photo-reveal" data-action="hidePhoto" aria-label="${t('showUI')}">◉</button>`;
   }
   menu() {
     const t=this.t,s=this.app.progress.data,p=this.app.progress;
@@ -547,7 +575,7 @@ export class UI {
   }
   progress() {
     const a=this.app,s=a.progress.data,t=this.t,rank=a.progress.rank;
-    return `${this.station()}${this.journal()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid">${INTERSECTIONS.map(m=>`<article><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p><div class="choice-grid cosmetics">${COSMETICS.map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights','sailings','alongside','boarded'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
+    return `${this.station()}${this.journal()}<span class="dispatch-kicker">${t('careerArchive')}</span><h2>${t('rank'+rank)}</h2><p class="panel-intro">${s.reputation} XP ${rank<5?'/ '+RANKS[rank+1]+' XP':''} · ${t('best')}: ${Math.max(...Object.values(s.best))}</p><h2 id="career-district" tabindex="-1">${t('district')}</h2><div class="choice-grid districts">${INTERSECTIONS.map(m=>`<article><button class="postcard" data-action="visit" data-value="${m.id}" aria-label="${t('visit')} · ${t(m.id)}"><img class="district-preview" src="./assets/district-${m.id}.webp" width="420" height="252" alt=""><span>${icon('camera')}${t('visit')}</span></button><h3>${t(m.id)}</h3>${this.button(t(s.map===m.id?'selected':s.reputation<m.unlock?'locked':'select')+(s.reputation<m.unlock?' · '+m.unlock+' XP':''),'map',m.id,'',s.map===m.id||s.reputation<m.unlock)}</article>`).join('')}</div><h2 id="career-shop" tabindex="-1">${t('shop')}</h2><p class="muted">${t('cosmeticHint')}</p><div class="choice-grid cosmetics">${COSMETICS.map(c=>`<article><div class="swatch" style="background:#${c.color.toString(16)}"></div><h3>${t(c.id)}</h3>${this.button(t(s.selectedCosmetic===c.id?'selected':s.cosmetics.includes(c.id)?'select':'buy')+(!s.cosmetics.includes(c.id)?' · ◈ '+c.cost:''),'buy',c.id,'',s.selectedCosmetic===c.id||(!s.cosmetics.includes(c.id)&&s.coins<c.cost))}</article>`).join('')}</div><h2>${t('lifetime')}</h2><div class="stats-list">${['passed','buses','pedestrians','collisions','jams','nights','sailings','alongside','boarded'].map(k=>`<span>${t(k)}<b>${Math.floor(s.totals[k]??0)}</b></span>`).join('')}</div>`;
   }
   settings() {
     const t=this.t,s=this.app.progress.data.settings;return `<div class="settings-list">

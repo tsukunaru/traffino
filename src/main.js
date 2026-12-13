@@ -121,7 +121,7 @@ class App {
   }
   saveSession() {
     if(!this.progress)return;
-    if(!this.game?.running){if(this.progress.dirty)this.progress.save();return;}
+    if(!this.game?.running||this.game.practice){if(this.progress.dirty)this.progress.save();return;}
     const oldRank=this.progress.rank;
     this.progress.sync(this.game.stats,this.game.mode);
     if(this.screen==='gameplay'&&this.progress.rank>oldRank){this.ui.toastText(this.ui.t('rankUp')+' · '+this.ui.t('rank'+this.progress.rank));this.audio.event('unlock');this.view.event('unlock');}
@@ -139,16 +139,19 @@ class App {
     const signedBefore=job?(retryFrom?.signedBefore??this.progress.data.contracts[mode]):0;
     this.game=new Simulation({mode,shift,map:retryFrom?.map??this.map(),signedBefore,seed:retryFrom?.seed??(job?job.seed+signedBefore:undefined),skills:[...this.progress.data.career.certified,...this.progress.data.career.learned],incident:this.dispatchKind,tightPlan,emit:(name,data)=>this.event(name,data)});
     this.game.recording=new IncidentReplay();
-    this.view.setMap(this.game.map);this.view.bind(this.game);this.view.baseAngle=0;this.view.zoom=1;this.input.clear();this.show('gameplay');
+    this.enterGame();
+  }
+  enterGame(){
+    this.view.baseAngle=0;this.view.zoom=1;this.input.clear();this.show('gameplay');
     if([...this.pause.reasons].some(r=>r!=='screen'))this.show('paused');
     this.audio.unlock();
   }
   event(name,data) {
     this.audio.event(name,data);this.view?.event(name,data);
-    if(name==='vehicleSpawned'){const fresh=!this.progress.data.collection[data.kind];this.progress.seen(data);if(fresh&&this.screen==='gameplay'){this.audio.event('unlock');this.ui.toastText(this.ui.t('newVehicle')+': '+this.ui.t(data.kind));}}
+    if(name==='vehicleSpawned'&&!this.game?.practice){const fresh=!this.progress.data.collection[data.kind];this.progress.seen(data);if(fresh&&this.screen==='gameplay'){this.audio.event('unlock');this.ui.toastText(this.ui.t('newVehicle')+': '+this.ui.t(data.kind));}}
     if(name==='orderDelivered')this.audio.event(this.game.mode==='nightRun'?'crewClear':['schoolRun','fairRun'].includes(this.game.mode)?'bell':'cargo',data);
     if(name==='classArrived'){this.audio.event('bell',data);this.ui.toast('classArrived');}
-    if(name==='vehiclePassed')this.progress.passed(data);
+    if(name==='vehiclePassed'&&!this.game.practice)this.progress.passed(data);
     if(name==='dutyClosed') {
       this.progress.sync(this.game.stats,this.game.mode,false);
       const before=this.progress.data.cosmetics.includes('parade'),coins=this.progress.closeDuty(data),t=this.ui.t;
@@ -171,6 +174,14 @@ class App {
     if(name==='jamResolved'){this.ui?.toastText(this.ui.t('jamSaved')+' · '+this.ui.t(['north','east','south','west'][data.direction]));}
     if(name==='directionOpened'||name==='directionClosed')this.ui?.updateHUD();
     if(name==='ended') {
+      if(this.game.practice){
+        const {practice,elapsed,source,reason,runWait}=this.game;
+        this.game=source;
+        if(reason!=='quit')source.practiceResult={reason,margin:practice.due-elapsed,wait:runWait};
+        this.show('results');
+        this.ui.root.querySelector('[data-action=practice]').focus();
+        return;
+      }
       this.reward=this.progress.finish(this.game);this.isBest=this.reward.score>this.reward.previousBest;
       const s=this.progress.data,t=this.ui.t,start=this.runStart;
       this.unlocks=this.game.earnedParade?[t('unlocked')+' · '+t('parade')]:[];if(this.progress.rank>start.rank)this.unlocks.push(t('rankUp')+': '+t('rank'+this.progress.rank));
@@ -281,6 +292,10 @@ class App {
       this.dialogueTopic=value;this.ui.render();this.ui.root.querySelector('.speech-balloon').focus({preventScroll:true});
     }
     else if(name==='startStory')void this.afterAd(()=>this.start('story',Number(value)));
+    else if(name==='practice'&&this.screen==='results'){
+      const run=this.game.practiceRun();
+      if(run){this.game=run;this.enterGame();}
+    }
     else if(name==='retry'&&this.screen==='results'){
       const g=this.game;
       void this.afterAd(()=>this.start(g.mode,g.shift,g.tightPlan,g.reason==='complete'?undefined:g));

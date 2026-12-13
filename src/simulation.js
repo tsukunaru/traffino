@@ -4,6 +4,7 @@ import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from '.
 
 import { HIGHWAY, ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, requestLift, highwayIncident, highwayRoute, selectConvoy, updateConvoy, bridgeHoldsQueue } from './highway.js';
 
+const WAVE_WARNING=4;
 const onCrosswalk=p=>p.active&&!p.schoolStep&&p.platform==null;
 
 export class Simulation {
@@ -67,6 +68,7 @@ export class Simulation {
       this.orders=this.contract.runs.map(run=>({...run,status:'scheduled',tryAt:run.at}));
       if(signedBefore){
         this.requiredOrders=this.orders.filter(o=>o.required);
+        if(this.contract.crossTraffic)this.nextWave=this.contract.crossTraffic.at;
         this.stats.requiredRuns=0;
       }
     }
@@ -254,8 +256,36 @@ export class Simulation {
     return true;
   }
 
+  get missedRun(){
+    if(this.reason==='goal')return this.requiredOrders?.find(o=>o.status==='missed');
+  }
+
+  get runWait(){
+    const order=this.practice??this.missedRun;
+    if(order)return this.vehicles.find(v=>v.order===order)?.wait;
+  }
+
+  practiceRun(){
+    const checkpoint=this.checkpoint;
+    if(!checkpoint||checkpoint.at!==this.missedRun?.at)return null;
+    const run=Object.assign(Object.create(Simulation.prototype),structuredClone(checkpoint.state),{
+      rng:random(checkpoint.seed),emit:this.emit,source:this
+    });
+    run.practice=run.requiredOrders[run.stats.requiredRuns];
+    return run;
+  }
+
   tick(dt=B.step) {
     if(!this.running)return;
+    const next=this.requiredOrders?.[this.stats.requiredRuns];
+    if(next&&!this.practice&&this.checkpoint?.at!==next.at){
+      const side=this.stats.requiredRuns&&this.contract.crossTraffic;
+      if(this.elapsed>=(side?side.at-WAVE_WARNING:next.at-12)){
+        // Clone the graph together so cars, lanes and orders stay linked. Keep just the next run.
+        const {emit,recording,rng,checkpoint,...state}=this;
+        this.checkpoint={at:next.at,seed:rng.state(),state:structuredClone(state)};
+      }
+    }
     this.recording?.capture(this);
     this.time+=dt; this.stats.playTime=this.time;if(this.tutorial>=3)this.elapsed+=dt;
     const oldDay=this.day, oldPhase=this.timeOfDay;
@@ -301,6 +331,7 @@ export class Simulation {
           this.end('goal');return;
         }
       }
+      if(this.practice?.status==='delivered'){this.end('complete');return;}
     }
     this.dangerClock-=dt;
     if(this.dangerClock<=0){this.dangerClock=.1;this.updateDanger();}
@@ -578,6 +609,7 @@ export class Simulation {
         const order=car.order;
         if(order?.sailing&&order.status==='enroute'){
           const distance=car.route.entry-car.s;
+          if(order.required)return {order,ahead,distance};
           if(!best||order.due<best.order.due||order.due===best.order.due&&
             (ahead<best.ahead||ahead===best.ahead&&distance<best.distance))best={order,ahead,distance};
         }
@@ -649,10 +681,12 @@ export class Simulation {
   updateDirector(dt) {
     if(this.level&&this.elapsed>this.duration-12){this.platoon=null;return;} // Finish by draining the final wave.
     // A neighbouring light releases a short queue. Other approaches keep their normal traffic.
-    if(this.elapsed>=this.nextWave-4&&this.elapsed<=this.duration-20&&!this.event&&!this.platoon){
-      const direction=(this.seed%4+this.duty.number+Math.floor(this.nextWave/20))&3;
-      this.platoon={direction,at:this.elapsed+4,next:this.elapsed+4,left:3};
-      this.nextWave=this.elapsed+(this.mode==='rush'?24:this.mode==='story'?34:Math.max(24,34-this.day*2));
+    if(this.elapsed>=this.nextWave-WAVE_WARNING&&this.elapsed<=this.duration-20&&!this.event&&!this.platoon){
+      const side=this.contract?.crossTraffic;
+      const direction=side?.direction??((this.seed%4+this.duty.number+Math.floor(this.nextWave/20))&3);
+      const at=this.elapsed+WAVE_WARNING;
+      this.platoon={direction,at,next:at,left:3};
+      this.nextWave=side?Infinity:this.elapsed+(this.mode==='rush'?24:this.mode==='story'?34:Math.max(24,34-this.day*2));
     }
     const group=this.platoon;
     if(group&&this.elapsed>=group.next){

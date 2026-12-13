@@ -41,7 +41,7 @@ export class UI {
     this.hudRefs=null;
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
-    else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1>${this.dutyPanel()}${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${this.button(t('finish'),'finish','','text-button')}</section></div>`;
+    else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1>${this.dutyPanel()}${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${a.game.practice?this.button(t('report'),'confirmFinish','','text-button'):this.button(t('finish'),'finish','','text-button')}</section></div>`;
     else if(a.screen==='photo'){this.root.innerHTML=this.photo();if(a.tour)this.updateTourMotion();}
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
@@ -59,6 +59,7 @@ export class UI {
   }
   dutyPanel(){
     const a=this.app,g=a.game,p=a.progress,t=this.t;
+    if(g.practice)return `<p>${t('practice')} · ${t('practiceFree')}<br>${t(g.practice.vehicle??g.contract.vehicle)} · ${t(DIRS[g.practice.direction])}</p>`;
     if(Number.isFinite(g.duration))return `<p>${t('pauseHint')}</p>`;
     const duty=g.dutyRecord(),target=p.streakGoal,left=Math.max(0,Math.ceil(duty.number*SERVICE.dutySeconds-g.elapsed));
     const title=duty.collisions?t('brokenStreak'):p.streakPay(duty)?t('streakReady'):t('noCrashes');
@@ -124,7 +125,9 @@ export class UI {
     const t=this.t,runs=timetable(job,this.app.progress.hasSkill('radio'),tight).filter(r=>r.required);
     if(!runs.length)return '';
     const times=runs.map(r=>(r.sailing?SAILINGS[r.sailing].mark+' · ':'')+t(DIRS[r.direction])+' '+clock(job.duration-r.at)+' → '+clock(job.duration-r.due));
-    return `<aside class="marked-notice">${icon('star')}<b>${times.join('<br>')}</b></aside>`;
+    const side=job.crossTraffic;
+    const warning=side?`<small>» ${t('sideTraffic')} · ${t(DIRS[side.direction])} ${clock(job.duration-side.at)}</small>`:'';
+    return `<aside class="marked-notice">${icon('star')}<b>${times.join('<br>')}${warning}</b></aside>`;
   }
   story() {
     const t=this.t,p=this.app.progress,s=p.data,tab=this.app.shiftTab??'story';
@@ -171,7 +174,7 @@ export class UI {
     const t=this.t,g=this.app.game;
     return `<header class="hud"><div class="duty-readout">
       <div class="hud-brand">${icon('progress')}${g.mode==='hardcore'?`<small class="hardcore-label">${t('hardcore')}</small>`:''}<span>${t(g.mode==='story'?'shift':'day')} <b id="hud-day">1</b></span></div>
-      <div class="score-box"><span>${t('score')}</span><strong id="hud-score">0</strong><small id="hud-pay" title="${t('wageTerms')}">◈ 0</small></div>
+      <div class="score-box"><span>${t('score')}</span><strong id="hud-score">0</strong><small id="hud-pay" title="${t(g.practice?'practiceStart':'wageTerms')}">◈ 0</small></div>
       <div class="flow-box" role="switch" tabindex="0" data-action="routes" aria-checked="${this.app.view.showRoutes}" aria-keyshortcuts="V" title="${t('routes')} · V"><span>${t('flow')}</span><strong id="hud-flow">×1.0</strong><div class="flow-track"><i id="flow-fill"></i></div></div>
       <div class="time-box" role="button" tabindex="0" data-action="pause" aria-keyshortcuts="Escape" title="${t('pause')} · Esc"><span id="hud-phase">${t('morning')}</span><strong id="hud-time">06:00</strong></div>
     </div></header>
@@ -184,11 +187,11 @@ export class UI {
       <div id="ped-${i}" class="ped-control" role="button" tabindex="0" data-action="pedestrian" data-value="${i}" hidden>${icon('person')}<span>0</span></div>`).join('')}
       <div id="detour" role="button" tabindex="0" data-action="detour" aria-keyshortcuts="R" hidden><span>↷ R</span></div>
     </div>
-    <footer class="game-footer"><div class="game-help"><span id="hud-goal"></span><span id="hud-objectives"></span><strong id="hud-required" hidden></strong></div>
+    <footer class="game-footer"><div class="game-help"><span id="hud-goal"></span><span id="hud-objectives"></span><strong id="hud-required" hidden></strong><span id="hud-wave" hidden></span></div>
       <div class="gesture-hint"><strong id="gesture-title"></strong><span id="gesture-tip"></span></div>
     </footer><aside id="mentor" class="mentor-note"><img class="mentor-thumb" src="./assets/miro-portrait.jpg" width="56" height="62" alt=""><div class="radio-copy"><small>${t('miroName')} <b></b></small><div role="status" aria-live="polite" aria-atomic="true"><strong></strong><p></p></div></div></aside><div class="orientation-note">${t('orientation')}</div>`;}
   cacheHUD() {
-    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','hud-objectives','hud-required','mentor','detour','gesture-title','gesture-tip'])this.hudRefs[id]=this.root.querySelector('#'+id);
+    this.hudRefs={};for(const id of ['hud-day','hud-score','hud-pay','hud-flow','flow-fill','hud-time','hud-phase','event-banner','emergency-banner','hud-goal','hud-objectives','hud-required','hud-wave','mentor','detour','gesture-title','gesture-tip'])this.hudRefs[id]=this.root.querySelector('#'+id);
     this.hudRefs.marker=this.root.querySelector('#marked-vehicle');
     const call=this.hudRefs['emergency-banner'];
     this.crewCall={name:call.querySelector('strong'),route:call.querySelector('span'),clock:call.querySelector('[role=timer]')};
@@ -198,16 +201,16 @@ export class UI {
     if(!this.hudRefs)return;const t=this.t,g=this.app.game,r=this.hudRefs,v=this.app.view;
     r['hud-day'].textContent=g.mode==='story'?g.shift+1:g.day;const score=Math.floor(g.stats.score),old=Number(r['hud-score'].dataset.score??0);if(score!==old){r['hud-score'].dataset.score=score;r['hud-score'].classList.remove('hud-pop');void r['hud-score'].offsetWidth;r['hud-score'].classList.add('hud-pop');}r['hud-score'].textContent=score.toLocaleString(this.app.language);r['hud-flow'].textContent='×'+g.flow.toFixed(1);r['flow-fill'].style.width=((g.flow-1)/4*100)+'%';
     const duty=g.dutyRecord(), finite=Number.isFinite(g.duration);
-    r['hud-pay'].textContent=t('estimate')+' ◈ '+this.app.progress.wages(duty);
-    const remaining=Math.max(0,Math.ceil((finite?g.duration:g.duty.number*SERVICE.dutySeconds)-g.elapsed));
+    r['hud-pay'].textContent=g.practice?t('practiceFree'):t('estimate')+' ◈ '+this.app.progress.wages(duty);
+    const remaining=Math.max(0,Math.ceil((g.practice?.due??(finite?g.duration:g.duty.number*SERVICE.dutySeconds))-g.elapsed));
     r['hud-time'].textContent=clock(remaining);
-    r['hud-phase'].textContent=!finite?(g.finishAfterDuty?t('untilHandover'):t('shift')+' '+duty.number):t(g.timeOfDay<.2||g.timeOfDay>.86?'night':g.timeOfDay<.48?'morning':g.timeOfDay<.72?'afternoon':'evening');
-    const stats=finite?g.stats:duty,met=storyGoalMet(stats,g.assignment),due=!met&&remaining<=20;
+    r['hud-phase'].textContent=g.practice?t('jobDeadline'):!finite?(g.finishAfterDuty?t('untilHandover'):t('shift')+' '+duty.number):t(g.timeOfDay<.2||g.timeOfDay>.86?'night':g.timeOfDay<.48?'morning':g.timeOfDay<.72?'afternoon':'evening');
+    const stats=finite?g.stats:duty,met=!g.practice&&storyGoalMet(stats,g.assignment),due=!met&&remaining<=(g.practice?8:20);
     const goal=r['hud-goal'];
     goal.parentNode.classList.toggle('met',met);
     goal.parentNode.classList.toggle('due',due);
-    goal.textContent=`${met?'✓ ':due?'! ':''}${t('goalLabel')}: ${duty.passed}/${g.assignment.goal} · ${t('lives')}: ${g.stats.collisions}/${g.mode==='hardcore'?1:3}`;
-    let objectives=this.objectives(g.assignment,stats);
+    goal.textContent=g.practice?t('practice')+' · '+t(g.practice.vehicle??g.contract.vehicle):`${met?'✓ ':due?'! ':''}${t('goalLabel')}: ${duty.passed}/${g.assignment.goal} · ${t('lives')}: ${g.stats.collisions}/${g.mode==='hardcore'?1:3}`;
+    let objectives=g.practice?'':this.objectives(g.assignment,stats);
     if(g.circuit){
       const missing=g.directions.filter(d=>!g.circuit.has(d)).map(d=>t(DIRS[d]).slice(0,1));
       objectives+=' · '+(g.circuit.size?t('circuitNext')+' '+missing.join(' '):t('circuitHint'));
@@ -217,8 +220,8 @@ export class UI {
       objectives=(p.streakPay(duty)?t('streakReady'):t('streak')+' · '+counts)+' +'+target.bonus+' ◈';
     }
     const priority=g.requiredOrders?.find(o=>o.status!=='delivered');
+    const vehicle=priority?.status==='enroute'&&(g.tram??g.vehicles.find(car=>car.active&&car.order===priority));
     if(r.marker){
-      const vehicle=priority?.status==='enroute'&&(g.tram??g.vehicles.find(car=>car.active&&car.order===priority));
       r.marker.hidden=!vehicle;
       if(vehicle){
         const point=v.project(vehicle.x,vehicle.z,g.tram?4.5:2.9);
@@ -229,26 +232,37 @@ export class UI {
     required.hidden=!priority;
     if(priority){
       const eta=Math.max(0,Math.ceil(priority.at-g.elapsed)),left=Math.max(0,Math.ceil(priority.due-g.elapsed));
-      const when=eta?t('jobArrival')+' '+eta:t('jobDeadline')+' '+left;
-      const where=(priority.sailing?t(priority.sailing)+' · ':'')+t(DIRS[priority.direction]);
-      required.textContent='★ '+where+' · '+when+' '+t('seconds');
+      let status=t(eta?'jobArrival':'jobDeadline')+' '+(eta||left)+' '+t('seconds');
+      const d=priority.direction,where=(priority.sailing?t(priority.sailing)+' · ':'')+t(DIRS[d]);
+      if(g.practice&&vehicle&&!g.tram){
+        const ahead=g.lanes[d].filter(c=>c.active&&!c.committed&&c.s>vehicle.s).length;
+        if(priority.atStop&&!priority.closeAt)status=t(priority.openAt?'fairBoard':'fairWait');
+        else if(vehicle.committed)status=t(priority.sailing?'toBerth':'practiceExit');
+        else if(ahead)status=t('aheadOfLoad')+' '+ahead;
+        else status=t(g.signals[d]?'practiceGreen':g.greenQueued(d)?'queuedGreen':'practiceRed');
+      }else if(!eta&&priority.status==='scheduled')status=t('entryQueued');
+      required.textContent='★ '+where+' · '+status;
       required.classList.toggle('urgent',left<=8);
     }
     r['hud-objectives'].textContent=objectives;
     const event=g.event?.phase==='scheduled'?null:g.event, runner=g.vehicles.find(car=>car.active&&car.runnerAt!==null&&car.s<car.route.exitS),
       wreck=g.vehicles.find(car=>car.active&&car.crashLeft>0);
     const banner=r['event-banner'],emergency=g.urgentVehicle;
-    let message='';
+    let message='',waveNotice='';
+    if(g.platoon){
+      const wave=g.platoon,seconds=Math.max(0,Math.ceil(wave.at-g.elapsed));
+      waveNotice=t(DIRS[wave.direction])+' · '+t(g.contract?'sideTraffic':'inboundGroup')+' · '+(seconds?seconds+' '+t('seconds'):'×'+wave.left);
+    }
+    const side=r['hud-wave'];
+    side.hidden=!g.contract||!waveNotice;
+    if(!side.hidden)side.textContent='» '+waveNotice;
     const fair=g.mode==='fairRun',call=fair&&g.waitingPeople[0]&&!g.escort;
     if(fair)banner.classList.toggle('calling',Boolean(call&&!wreck));
     if(g.tram)banner.classList.toggle('calling',g.tram.phase==='calling'&&!runner&&!wreck);
     if(runner) message=t(DIRS[runner.direction])+' · '+(runner.committed?t('runnerCrossing'):t('runnerStop')+' · '+Math.max(0,Math.ceil(runner.runnerAt-g.time))+t('seconds'));
     else if(wreck) message=t('wreckClearing')+' · '+t(DIRS[wreck.direction])+' · '+Math.ceil(wreck.crashLeft)+t('seconds');
     else if(event) message=t(event.phase==='warning'?'eventSoon':'eventActive')+' · '+t(event.kind)+' · '+t(DIRS[event.direction])+' · '+(event.phase==='clearing'?t('siteClearing'):Math.ceil(event.remaining)+t('seconds'));
-    else if(g.platoon){
-      const wave=g.platoon,seconds=Math.max(0,Math.ceil(wave.at-g.elapsed));
-      message=t(DIRS[wave.direction])+' · '+t('inboundGroup')+' · '+(seconds?seconds+' '+t('seconds'):'×'+wave.left);
-    }
+    else if(waveNotice&&!g.contract)message=waveNotice;
     else if(g.tram){
       const car=g.tram,order=g.orders[car.trip+Number(car.phase==='leaving')];
       const key=this.app.padButtons?'X':'R';
@@ -490,7 +504,7 @@ export class UI {
     if(g.reason==='goal'){
       const goals=[{stat:'passed',target:g.assignment.goal},...(g.assignment.objectives??[])];
       const stats=Number.isFinite(g.duration)?g.stats:g.dutyRecord();
-      const required=g.requiredOrders?.find(o=>o.status==='missed');
+      const required=g.missedRun;
       const missed=required?'requiredRuns':goals.find(o=>o.stat!=='passed'&&stats[o.stat]<o.target)?.stat??'passed';
       rows='<ul class="review-quotas">'+goals.map(({stat,target})=>{
         const n=stats[stat]??0,met=n>=target;
@@ -565,6 +579,26 @@ export class UI {
         <small>${t('wallet')} · ${coins} ◈</small><small>${t('goalCost')} · ${remaining} ◈</small></div>
       ${this.button(`<small>${t('nextTalent')} · ${next.cost} ◈</small>${t('skill_'+next.id)}<small>${hint}</small>`,this.app.screen==='results'?'shopSkill':'inspectSkill',next.id,'next-skill',false,next.id)}</section>`;
   }
+  practiceCard(){
+    const g=this.app.game,t=this.t,order=g.missedRun;
+    if(!order||g.checkpoint?.at!==order.at)return '';
+    const result=g.practiceResult,cleared=result?.reason==='complete';
+    const wait=g.runWait;
+    const time=n=>n.toLocaleString(this.app.language,{maximumFractionDigits:1})+' '+t('seconds');
+    let feedback=t(order.vehicle??g.contract.vehicle)+' · '+t(DIRS[order.direction]);
+    if(cleared)feedback=t('practiceClear')+' '+time(result.margin);
+    else if(result)feedback=t(result.reason==='goal'?'practiceLate':result.reason);
+    let note=t('practiceStart');
+    if(wait>=.1){
+      const delay=t('practiceWait')+' '+time(wait);
+      if(result?.wait!=null)note=delay+' → '+time(result.wait);
+      else if(!result)feedback+=' · '+delay;
+    }
+    return `<aside class="run-practice${cleared?' cleared':''}">
+      <div role="status"><strong>${feedback}</strong><small>${note}</small></div>
+      ${this.button(t(result?'practiceAgain':'practiceRun'),'practice','','',false,cleared?'check':'timer')}
+    </aside>`;
+  }
   results() {
     const a=this.app,g=a.game,t=this.t,s=g.stats,r=a.reward,ready=MISSIONS.filter(m=>!a.progress.data.session.claimed.includes(m.id)&&(a.progress.data.session.progress[m.stat]??0)>=a.progress.challengeTarget(m,'session')).length;
     const review=this.shiftReview();
@@ -573,12 +607,12 @@ export class UI {
     const actions=`<div class="button-row">${g.mode==='story'&&r.medal&&g.shift<7?this.button(t('nextShift'),'brief',String(g.shift+1),'primary',false,'play'):this.button(t(review?'retryShift':next?'nextJob':'retry'),'retry','','primary',false,'play')}${this.button(t('menu'),'menu')}</div>`;
     const firstChoices=r.periods&&!a.progress.data.career.goal&&!a.progress.grade&&!a.progress.data.career.learned.length?TRAINING.filter(s=>!s.requires.length&&a.progress.canLearn(s)):[];
     const score=`<div class="result-best">${r.previousBest?t('previousScore')+' · '+r.previousBest:t('firstScore')}</div><div class="result-score">${Math.floor(s.score).toLocaleString(a.language)}<span>${t(a.isBest?'newBest':'score')}</span></div><div class="result-grid">${[['vehicles',s.passed],['maxFlow',this.measure('maxFlow',s.maxFlow)],['averageWait',this.measure('averageWait',s.averageWait)],['time',Math.floor(s.playTime)+t('seconds')],['reputation','+'+r.reputation],['coins','+'+r.coins]].map(([label,val])=>`<div><span>${t(label)}</span><strong>${val}</strong></div>`).join('')}</div>`;
-    const heading=`${icon(['complete','relieved'].includes(g.reason)?'trophy':g.reason==='quit'?'board':'beacon')}<div><span class="eyebrow">${t('results')} · ${t(r.job)}</span><h1>${t(g.reason==='goal'&&g.requiredOrders?.some(o=>o.status==='missed')?'mustMissed':g.reason)}</h1></div>
+    const heading=`${icon(['complete','relieved'].includes(g.reason)?'trophy':g.reason==='quit'?'board':'beacon')}<div><span class="eyebrow">${t('results')} · ${t(r.job)}</span><h1>${t(g.missedRun?'mustMissed':g.reason)}</h1></div>
       ${r.medal?`<div class="result-medal medal-${r.medal}">${'★'.repeat(r.medal)} <span>${t(['','bronze','silver','gold'][r.medal])}</span></div>`:''}`;
     const pay=`<div class="payout">${this.paySlip(r)}
       ${this.button(t('readyToEquip')+' · '+a.progress.data.coins+' ◈','progress','','',false,'ledger')}</div>`;
     return `<div class="panel-wrap"><section class="panel results ${review?'':'paid-results'}">
-    ${review?heading+review+actions+pay+(r.periods?this.goalCard():''):`<div class="result-heading">${heading}</div><div class="result-body"><div>${score}</div>${pay}</div>${actions}${offer}${this.medalAdvice(r)}${this.goalCard()}`}
+    ${review?heading+review+this.practiceCard()+actions+pay+(r.periods?this.goalCard():''):`<div class="result-heading">${heading}</div><div class="result-body"><div>${score}</div>${pay}</div>${actions}${offer}${this.medalAdvice(r)}${this.goalCard()}`}
     ${a.progress.promotionReady?this.button(t('promotionReady')+' · '+t('grade'+(a.progress.grade+1)),'careerSection','gradeReview','promotion-ready',false,'star'):''}
     ${g.contract&&g.reason!=='goal'?`<p class="settlement-note">${this.objectives(g.contract,s)}</p>`:''}
     <div class="unlock-list">${a.progress.dirty?this.button(t('retrySave'),'retrySave'):''}${(a.unlocks??[]).map(text=>`<p>★ ${text}</p>`).join('')}</div>${ready?this.button(t('readyChallenges')+': '+ready,'challenges','','ready-reward',false,'star'):''}

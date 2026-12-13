@@ -109,7 +109,10 @@ export function districtJob(id,signedBefore=0){
     // A ship has one shared departure time for all three containers.
     return {...r,required:true,due:r.sailing?r.due:r.due-2};
   });
-  return {...job,runs,goal:job.goal+2*count,fee:job.fee+6*count,
+  // Release the cross traffic ahead of the second star, before the fair starts its pedestrian escort.
+  const last=runs[Math.max(first,second)];
+  const crossTraffic=signedBefore>=5?{at:last.at-8-(id==='fairRun'?FAIR.lead:0),direction:(last.direction+(signedBefore%2?3:1))%4}:null;
+  return {...job,runs,crossTraffic,goal:job.goal+2*count,fee:job.fee+6*count,
     objectives:[...job.objectives,{stat:'requiredRuns',target:count}]};
 }
 export const EVENTS = ['broken', 'works', 'turn', 'surge', 'wave', 'delivery'];

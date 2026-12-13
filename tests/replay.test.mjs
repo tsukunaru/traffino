@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BALANCE as B } from '../src/config.js';
+import { BALANCE as B, CONTRACTS, TRAINING } from '../src/config.js';
 import { Simulation } from '../src/simulation.js';
 import { IncidentReplay } from '../src/replay.js';
 import { playBot } from './bot.mjs';
@@ -52,6 +52,38 @@ test('recorded orders, trams and pedestrians do not advance with the live shift'
   assert.notEqual(f.people[0].x,g.people[0].x);
   g.orders[0].status='missed';
   assert.equal(f.orders[0].status,'enroute');
+});
+
+test('rehearsing a missed second star reproduces traffic and accepts a different solution on all five timetables',()=>{
+  for(const [mode,job] of Object.entries(CONTRACTS)){
+    const signedBefore=mode==='dockRun'?7:mode==='fairRun'?4:3;
+    const g=new Simulation({mode,seed:job.seed+signedBefore,signedBefore,tightPlan:true,skills:TRAINING.map(t=>t.id)});
+    const controls={decisionTicks:mode==='fairRun'?8:12};
+    const stopBeforeArrival=game=>{
+      playBot(game,x=>x.elapsed>=x.requiredOrders[1].at-1,controls);
+      game.command({type:'stopAll'});
+      while(game.running)game.tick();
+    };
+    assert.equal(g.practiceRun(),null);
+    stopBeforeArrival(g);
+    assert.equal(g.missedRun,g.requiredOrders[1],mode);
+    const repeat=g.practiceRun();
+    assert.equal(repeat.stats.requiredRuns,1);
+    assert.equal(repeat.practice,repeat.orders.find(o=>o.at===g.missedRun.at));
+    assert.ok(Math.abs(repeat.elapsed-(g.missedRun.at-12))<=B.step);
+    assert.equal(repeat.vehicles,repeat.renderVehicles);
+    stopBeforeArrival(repeat);
+    assert.deepEqual(repeat.stats,g.stats,mode);
+    assert.equal(repeat.rng.state(),g.rng.state());
+    const solution=g.practiceRun();
+    playBot(solution,undefined,controls);
+    assert.equal(solution.reason,'complete',mode);
+    assert.equal(solution.practice.status,'delivered');
+    assert.ok(solution.elapsed<=solution.practice.due);
+    assert.equal(g.requiredOrders[1].status,'missed');
+    assert.equal(g.stats.requiredRuns,1);
+    assert.equal(solution.practiceRun(),null);
+  }
 });
 
 test('recording does not change traffic, pay inputs or assignment outcomes',()=>{

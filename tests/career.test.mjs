@@ -70,6 +70,13 @@ test('returning clients mark a rotating part of the timetable and keep the first
       assert.equal(g.contract.goal,base.goal+2*count);
       assert.equal(g.contract.fee,base.fee+6*count);
       if(count)assert.ok(g.orders[signedBefore%base.runs.length].required);
+      const side=g.contract.crossTraffic;
+      assert.equal(Boolean(side),signedBefore>=5);
+      if(side){
+        assert.notEqual(side.direction%2,stars[1].direction%2);
+        assert.equal(stars[1].at-side.at,mode==='fairRun'?16:8);
+        assert.equal(g.nextWave,side.at);
+      }
       if(mode==='dockRun')assert.equal(new Set(stars.map(o=>o.sailing)).size,count);
       g.orders.forEach((o,j)=>assert.equal(o.due,base.runs[j].due-(o.required&&!o.sailing?2:0)));
     }
@@ -182,6 +189,11 @@ test('dispatch points to actionable freight and counts the cars ahead of it',()=
   const north=g.vehicles.find(v=>v.active&&v.order===g.orders[1]);north.committed=true;
   assert.equal(g.waitingFreight.order,g.orders[0]);assert.equal(g.waitingFreight.ahead,1);
   g.orders[0].status='missed';assert.equal(g.waitingFreight,null);
+
+  const repeat=new Simulation({mode:'dockRun',signedBefore:3,director:false});
+  repeat.spawn(3,'car',0).s=12;repeat.elapsed=10;repeat.tick();
+  assert.equal(repeat.waitingFreight.order,repeat.requiredOrders[0]);
+  assert.equal(repeat.waitingFreight.ahead,1);
 });
 
 test('old profiles keep earnings and receive service credit exactly once', () => {

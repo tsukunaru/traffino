@@ -1,6 +1,11 @@
 import { BALANCE as B, STORY } from './config.js';
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export function random(seed) { let n = seed >>> 0 || 1; return () => { n ^= n << 13; n ^= n >>> 17; n ^= n << 5; return (n >>> 0) / 4294967296; }; }
+export function random(seed) {
+  let n = seed >>> 0 || 1;
+  const next=()=>{ n ^= n << 13; n ^= n >>> 17; n ^= n << 5; return (n >>> 0) / 4294967296; };
+  next.state=()=>n;
+  return next;
+}
 export function curve(points, time) {
   for (let i=1; i<points.length; i++) if (time<=points[i][0]) { const [x,y]=points[i-1], [xx,yy]=points[i]; return y+(yy-y)*((time-x)/(xx-x)); }
   return points.at(-1)[1];

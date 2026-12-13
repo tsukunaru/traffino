@@ -80,6 +80,30 @@ try {
     await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
     await wait('document.querySelector(".hero")');
     check('standalone origin', await evaluate('location.href==="traffino://game/"'));
+  }
+  if(desktop&&process.argv.includes('--marked')){
+    // This launch uses its own temporary user-data-dir. Exercise the release build with real input and clock.
+    const save=freshSave();
+    save.story[0]=1;save.contracts.schoolRun=6;save.settings.language='ru';save.revision=2;
+    const before=await evaluate(`traffinoProfile.write(false,${JSON.stringify(JSON.stringify(save))});performance.timeOrigin`);
+    await cdp('Page.reload');await wait(`performance.timeOrigin>${before}&&document.querySelector(".hero")`);
+    await click('[data-action=story]');await click('[data-action=shiftTab][data-value=contracts]');
+    check('cross traffic on the signed job card',await evaluate('document.querySelector(".marked-notice small").textContent.includes("Восток")'));
+    await click('[data-action=contract][data-value=schoolRun]');
+    await wait('document.querySelector("[data-action=practice]")');
+    const report=await evaluate('traffinoProfile.read(false)');
+    check('missing the bus closes one unpaid shift',JSON.parse(report).runs===1&&JSON.parse(report).coins===0);
+    await click('[data-action=practice]');
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code:'KeyW',key:'w',windowsVirtualKeyCode:87});
+    await wait('document.querySelector("#marked-vehicle:not([hidden])")');
+    check('W gives the starred north bus green',await evaluate('document.querySelector("#road-0").getAttribute("aria-checked")==="true"'));
+    await wait('document.querySelector(".run-practice.cleared")');
+    check('practice leaves the Windows career file intact',await evaluate('traffinoProfile.read(false)')===report);
+    await click('[data-action=retry]');
+    check('retry starts a paid shift from the beginning',await evaluate('document.querySelector("#hud-time").textContent==="1:30"&&document.querySelector("#hud-pay").textContent.includes("◈")'));
+    check('no runtime errors',!errors.length);
+    console.log('Windows practice PASS:',checks);
+  }else if(desktop){
     await cdp('Page.reload');await wait('document.querySelector(".hero")&&document.readyState==="complete"');
     check('painted controls load from the Windows package',await evaluate('Promise.all(["nav","controls","map","sign"].map(async name=>{const img=new Image();img.src="assets/ui-"+name+".webp";await img.decode();return img.naturalWidth>0})).then(loaded=>loaded.every(Boolean))'));
     check('local assets only',assets.has('traffino://game/game.js')&&[...assets].every(url=>url.startsWith('traffino://game/')||url.startsWith('data:')));
@@ -567,8 +591,45 @@ try {
       return g.reason==='goal'&&g.elapsed<35&&g.stats.gullCargo===2&&g.requiredOrders[0].status==='missed'&&
         review.includes('Север')&&review.includes('1:11')&&a.reward.coins===0&&a.progress.data.coins===${wallet}&&a.progress.data.contracts.dockRun===1;
     })()`));
-    await sleep(300);await shot('marked-report','webp');await click('[data-action=retry]');
+    await sleep(300);await shot('marked-report','webp');
+    for(const [w,h,lang] of [[320,568,'ru'],[568,320,'en'],[1280,720,'ru']]){
+      await viewport(w,h);await evaluate('__traffino.language="'+lang+'";__traffino.ui.render()');
+      check('practice and full retry both fit '+w,await evaluate('[...document.querySelectorAll(".results,.run-practice,.run-practice button")].every(e=>e.scrollWidth<=e.clientWidth+1)'));
+    }
+    await evaluate('window.failedJob=__traffino.game;window.beforeDrill=JSON.stringify(__traffino.progress.data)');
+    await click('[data-action=practice]');
+    await evaluate('solveDuty(__traffino.game,g=>g.elapsed>=11,{decisionTicks:8});__traffino.saveSession();__traffino.ui.updateHUD()');
+    check('practice uses the original truck, a deadline clock and no wages',await evaluate(`(()=>{
+      const a=__traffino,g=a.game;
+      return g.practice===g.orders[1]&&g.practice.due===34&&document.querySelector('#hud-pay').textContent==='Без оплаты'&&
+        document.querySelector('#hud-goal').textContent.includes('Грузовик')&&document.querySelector('#hud-time').textContent.startsWith('0:2');
+    })()`));
+    await sleep(250);await shot('practice-run','webp');
+    await click('[data-action=pause]');await click('[data-action=confirmFinish]');
+    check('pause returns to the same report without writing a session',await evaluate('__traffino.game===failedJob&&!failedJob.practiceResult&&JSON.stringify(__traffino.progress.data)===beforeDrill'));
+    await click('[data-action=practice]');await evaluate('solveDuty(__traffino.game)');
+    check('repeating the mistake gives the same wait and no second settlement',await evaluate('__traffino.game===failedJob&&failedJob.practiceResult.reason==="goal"&&failedJob.practiceResult.wait===failedJob.runWait&&JSON.stringify(__traffino.progress.data)===beforeDrill'));
+    await click('[data-action=practice]');await evaluate('solveDuty(__traffino.game,undefined,{decisionTicks:8})');
+    check('beating the deadline leaves the failed job, collection, records and wallet untouched',await evaluate(`(()=>{
+      const a=__traffino;
+      return a.game===failedJob&&a.game.practiceResult.margin>11&&a.reward.coins===0&&document.querySelector('.run-practice.cleared strong').textContent.includes('В запасе')&&document.querySelector('.run-practice small').textContent.includes('→')&&
+        JSON.stringify(a.progress.data)===beforeDrill;
+    })()`));
+    await sleep(280);await shot('practice-cleared','webp');
+    await click('[data-action=retry]');
     check('retry keeps the same starred truck',await evaluate('__traffino.game.seed===29&&__traffino.game.requiredOrders[0]===__traffino.game.orders[1]'));
+    await evaluate('__traffino.game.end("quit");__traffino.progress.data.contracts.schoolRun=6');
+    await click('[data-action=menu]');await open();
+    check('a returning client warns of the side street on the job card',await evaluate('document.querySelector(".contract-card .marked-notice small").textContent.includes("Восток 0:43")'));
+    await click('[data-action=contract][data-value=schoolRun]');
+    await evaluate('solveDuty(__traffino.game,g=>g.elapsed>=43.2);__traffino.ui.updateHUD()');
+    check('east traffic has its own countdown while the north bus stays visible',await evaluate(`(()=>{
+      const a=__traffino;
+      return a.game.platoon.direction===1&&a.game.stats.requiredRuns===1&&document.querySelector('#road-1 .order-tag').textContent==='»'&&
+        document.querySelector('#hud-wave').innerText.includes('Восток')&&document.querySelector('#hud-required').innerText.includes('Север')&&
+        document.querySelector('#event-banner').textContent.includes('автобус');
+    })()`));
+    await sleep(250);await shot('cross-traffic','webp');
     check('marked jobs clean console',!errors.length);console.log('Marked jobs PASS: '+checks.length+' checks');
   }else if(process.argv.includes('--review')){
     await wait('window.__traffino');await evaluate('document.querySelector(".debug-panel").hidden=true;window.solveDuty='+`(${playBot.toString()})`);

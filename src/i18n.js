@@ -372,9 +372,12 @@ Object.assign(strings.en,{
 });
 Object.assign(strings.ru,{
   jobHelp:'Правила и расписание',requiredRuns:'Обязательные рейсы',markedRule:'Рейсы со звездой обязательны. Опоздание завершит заказ без оплаты.',
+  practiceExit:'На пути к выезду',practiceGreen:'Зелёный открыт',practiceRed:'Ждёт зелёного',
+  practice:'Тренировка',practiceRun:'Отработать рейс',practiceAgain:'Ещё раз',practiceFree:'Без оплаты',
+  practiceStart:'Та же обстановка на дороге. Тренировка без оплаты.',practiceLate:'Рейс опоздал',practiceClear:'Тренировка пройдена! В запасе',practiceWait:'Время в очереди',
   nextJob:'Следующий заказ',mustArrive:'Рейс со звездой',mustMissed:'Обязательный рейс сорван',
   coach_requiredRuns:'Звездой отмечен рейс, который нельзя заменить другим. Сначала разбери очередь перед ним и проверь, свободен ли выезд.',
-  inboundGroup:'Группа машин',waveHint:'Освободи въезд со знаком » до подхода колонны.',crossHint:'Останови машины и выбери свободную зебру.',
+  sideTraffic:'Боковой поток',inboundGroup:'Группа машин',waveHint:'Освободи въезд со знаком » до подхода колонны.',crossHint:'Останови машины и выбери свободную зебру.',
   baseQuota:'Норма машин',carShort:'авто',personShort:'пеш.',banked:'Уже получено',
   streak:'Серия',noCrashes:'За серию без ДТП',brokenStreak:'ДТП отменило премию',streakReady:'Осталось избежать ДТП',
   parade:'Парадная форма',bestStreak:'Лучшая серия',earnedUniform:'Награда за три смены подряд с премией.',
@@ -383,7 +386,10 @@ Object.assign(strings.ru,{
   relieved:'Пост сдан',coach_circuits:'Для круга нужен проезд с каждой стороны. Посмотри, каких въездов не хватает, и дай им зелёный, когда путь свободен.'
 });
 Object.assign(strings.en,{
-  jobHelp:'Rules and timetable',requiredRuns:'Required runs',markedRule:'Starred runs are required. Missing one ends the contract without pay.',
+  sideTraffic:'Cross traffic',jobHelp:'Rules and timetable',requiredRuns:'Required runs',markedRule:'Starred runs are required. Missing one ends the contract without pay.',
+  practiceExit:'Heading to the exit',practiceGreen:'Green light',practiceRed:'Waiting for green',
+  practice:'Practice',practiceRun:'Practice this run',practiceAgain:'Practice again',practiceFree:'Unpaid',
+  practiceStart:'Same traffic. No pay for practice.',practiceLate:'Run missed',practiceClear:'Practice complete! Time to spare',practiceWait:'Time in queue',
   nextJob:'Next contract',mustArrive:'Starred run',mustMissed:'Required run missed',
   coach_requiredRuns:'Other vehicles cannot replace a starred run. Clear the queue ahead of it and check its exit first.',
   inboundGroup:'Incoming convoy',waveHint:'Clear the approach marked » before the convoy arrives.',crossHint:'Stop traffic and pick a clear crosswalk.',

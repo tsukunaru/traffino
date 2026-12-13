@@ -15,6 +15,9 @@ export function playBot(game,stopWhen=()=>false,{pedestrianGoal,decisionTicks=12
       const detour=game.detourOption();
       if(detour)game.command({type:'detour',direction:detour.car.serial});
       if(game.vehicles.some(v=>v.active&&!v.committed&&v.runnerAt!==null))game.command({type:'stopAll'});
+      // The freight bonus needs a third container on one ship. Give the indicated truck a clear approach.
+      const cargo=game.tightPlan&&game.mode==='dockRun'&&game.waitingFreight;
+      if(cargo){game.command({type:'direct',direction:cargo.order.direction});game.tick();continue;}
       const wanted=[false,false,false,false];
       const crossing=game.vehicles.filter(v=>v.active&&v.committed&&v.s<v.route.exitS+v.length/2+1);
       const candidates=game.vehicles.filter(v=>v.active&&!v.committed);

@@ -373,6 +373,7 @@ Object.assign(strings.en,{
 Object.assign(strings.ru,{
   jobHelp:'Правила и расписание',requiredRuns:'Обязательные рейсы',markedRule:'Рейсы со звездой обязательны. Опоздание завершит заказ без оплаты.',
   practiceExit:'На пути к выезду',practiceGreen:'Зелёный открыт',practiceRed:'Ждёт зелёного',
+  saveDamaged:'Сохранение повреждено. Рабочей копии не найдено.',backupNotCleared:'Карьера сброшена. Не удалось удалить резервную копию.',
   practice:'Тренировка',practiceRun:'Отработать рейс',practiceAgain:'Ещё раз',practiceFree:'Без оплаты',
   practiceStart:'Та же обстановка на дороге. Тренировка без оплаты.',practiceLate:'Рейс опоздал',practiceClear:'Тренировка пройдена! В запасе',practiceWait:'Время в очереди',
   nextJob:'Следующий заказ',mustArrive:'Рейс со звездой',mustMissed:'Обязательный рейс сорван',
@@ -388,6 +389,7 @@ Object.assign(strings.ru,{
 Object.assign(strings.en,{
   sideTraffic:'Cross traffic',jobHelp:'Rules and timetable',requiredRuns:'Required runs',markedRule:'Starred runs are required. Missing one ends the contract without pay.',
   practiceExit:'Heading to the exit',practiceGreen:'Green light',practiceRed:'Waiting for green',
+  saveDamaged:'Save damaged. No usable backup found.',backupNotCleared:'Career reset. Could not clear the backup.',
   practice:'Practice',practiceRun:'Practice this run',practiceAgain:'Practice again',practiceFree:'Unpaid',
   practiceStart:'Same traffic. No pay for practice.',practiceLate:'Run missed',practiceClear:'Practice complete! Time to spare',practiceWait:'Time in queue',
   nextJob:'Next contract',mustArrive:'Starred run',mustMissed:'Required run missed',

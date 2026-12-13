@@ -41,7 +41,7 @@ export class UI {
     this.hudRefs=null;
     if(a.screen==='menu')this.root.innerHTML=this.menu();
     else if(a.screen==='gameplay')this.root.innerHTML=this.hud();
-    else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1>${this.dutyPanel()}${this.button(t('resume'),'resume','','primary wide',[...a.pause.reasons].some(r=>r!=='screen'),'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${a.game.practice?this.button(t('report'),'confirmFinish','','text-button'):this.button(t('finish'),'finish','','text-button')}</section></div>`;
+    else if(a.screen==='paused')this.root.innerHTML=`<div class="scrim"><section class="pause-card">${icon('pause')}<h1>${t('paused')}</h1>${this.dutyPanel()}${this.button(t('resume'),'resume','','primary wide',a.pause.externallyPaused,'play')}<div class="button-row">${this.button(t('photo'),'photo','','',false,'camera')}${this.button(t('settings'),'settings','','',false,'gear')}</div>${a.game.practice?this.button(t('report'),'confirmFinish','','text-button'):this.button(t('finish'),'finish','','text-button')}</section></div>`;
     else if(a.screen==='photo'){this.root.innerHTML=this.photo();if(a.tour)this.updateTourMotion();}
     else if(a.screen==='postView')this.root.innerHTML=`<div class="post-label"><div><small>${t('tourHint')}</small><strong>${t(a.progress.data.map)}</strong></div>${this.button(t('returnDesk'),'back','','',false,'back')}</div>`;
     else if(a.screen==='brief')this.root.innerHTML=this.brief();
@@ -221,6 +221,7 @@ export class UI {
     }
     const priority=g.requiredOrders?.find(o=>o.status!=='delivered');
     const vehicle=priority?.status==='enroute'&&(g.tram??g.vehicles.find(car=>car.active&&car.order===priority));
+    const markedLane=priority&&priority.at-g.elapsed<=5&&!vehicle?.committed&&g.tram?.phase!=='passing'?priority.direction:null;
     if(r.marker){
       r.marker.hidden=!vehicle;
       if(vehicle){
@@ -407,14 +408,14 @@ export class UI {
       const lane=g.lanes[d], first=lane.findIndex(car=>car.active&&!car.committed);
       const marked=g.orders&&g.mode!=='nightRun'&&lane.find(car=>car.active&&!car.committed&&car.order?.status==='enroute')?.order;
       const wave=g.platoon?.direction===d;
-      const starred=g.requiredOrders?.some(o=>o.direction===d&&o.status!=='delivered'&&o.at-g.elapsed<=5);
+      const starred=markedLane===d;
       el.order.hidden=!marked&&!wave&&!starred;
       el.order.textContent=starred?'★':wave?'»':marked?.sailing?SAILINGS[marked.sailing].mark:'◆';
       const lead=lane[first], next=first>=0 && this.app.progress.hasSkill('board') && lane.find((car,index)=>index>first&&car.active&&!car.committed);
       const arrows=['↑','↰','↱'];
       el.turn.textContent=g.highway?'':(lead?arrows[lead.turn]:'')+(next?' › '+arrows[next.turn]:'');
-      const held=q.jam>0&&g.queueHeld(d);
-      el.jam.textContent=q.jam>0?(held?'Ⅱ ':'! ')+Math.max(0,Math.ceil(g.jamLimit-q.jam)):danger?'!':'';
+      const held=q.held;
+      el.jam.textContent=q.jam>0||held?(held?'Ⅱ ':'! ')+Math.max(0,Math.ceil(g.jamLimit-q.jam)):danger?'!':'';
       const turns=['turnStraight','turnLeft','turnRight'];
       const label=[t(DIRS[d]),state,priority&&t(emergency.kind),!el.order.hidden&&t(starred?'mustArrive':wave?'inboundGroup':'scheduledVehicle'),t('queue')+' '+q.count,waitTime&&t('longestWait')+' '+waitTime+t('seconds'),lead&&t(turns[lead.turn]),next&&t('secondTurn')+' '+t(turns[next.turn]),el.jam.textContent&&(t(held?'jamOnHold':q.jam>0?'jamWarning':'danger')+' '+el.jam.textContent)].filter(Boolean).join(' · ');
       const action=t(pending?'cancelGreen':g.signals[d]?'closeLane':'openLane');
@@ -694,7 +695,7 @@ export class UI {
       <section class="preferences"><h2>${icon('pad')}${t('playOptions')}</h2>
       <label><span>${t('pedModifier')}</span><select data-setting="pedKey">${['Shift','Control'].map(key=>`<option ${s.pedKey===key?'selected':''}>${key}</option>`).join('')}</select></label><label><span>${t('language')}</span><select data-setting="language"><option value="ru" ${this.app.language==='ru'?'selected':''}>Русский</option><option value="en" ${this.app.language==='en'?'selected':''}>English</option></select></label><label><span>${t('quality')}</span><select data-setting="quality">${['low','medium','high'].map(q=>`<option value="${q}" ${s.quality===q?'selected':''}>${t(q)}</option>`).join('')}</select></label>${['shake','haptics'].map(k=>`<label><span>${t(k)}</span><input type="checkbox" data-setting="${k}" ${s[k]?'checked':''}></label>`).join('')}
       <small>${t('padHint')}</small><details class="gesture-guide"><summary>${t('gestureGuide')}</summary>${['sweepGuide','stopGuide','crossGuide','stickGuide'].map(key=>`<p>${t(key)}</p>`).join('')}</details></section></div>
-      <footer class="options-footer"><small>Traffino · ${VERSION}</small>${this.app.platform.fullscreenAvailable?this.button(t('fullscreen'),'fullscreen'):''} ${this.button(t('reset'),'reset','','danger-button')}</footer>`;
+      <footer class="options-footer"><small>Traffino · ${VERSION}</small>${this.app.platform.fullscreenAvailable?this.button(t('fullscreen'),'fullscreen'):''} ${this.button(t('reset'),'reset','','danger-button',this.app.progress.readOnly)}</footer>`;
   }
   confirm(text,action,label,value='',detail='') {const t=this.t;this.confirmTrigger=document.activeElement;const overlay=document.createElement('div');overlay.className='confirm-overlay';overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-label="${text}">${icon(action==='confirmPromotion'?'star':'beacon')}<h2>${text}</h2>${detail}<div class="button-row">${this.button(label,action,value,action==='confirmPromotion'?'primary':'danger-button')}${this.button(t('cancel'),'cancelConfirm')}</div></section>`;this.root.append(overlay);overlay.querySelector('[data-action="cancelConfirm"]').focus();}
   dismissConfirm() {

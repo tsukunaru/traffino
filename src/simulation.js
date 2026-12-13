@@ -5,6 +5,11 @@ import { random, difficulty, flowAfter, passScore, clamp, storyGoalMet } from '.
 import { HIGHWAY, ROAD_DUTY, BRIDGE_FREIGHT, RIVER_DUTY, requestLift, highwayIncident, highwayRoute, selectConvoy, updateConvoy, bridgeHoldsQueue } from './highway.js';
 
 const WAVE_WARNING=4;
+// Repeated 1/60 steps can put a car a fraction of a tick on the wrong side of an exact second.
+function advanceClock(time,dt){
+  const next=time+dt,second=Math.round(next);
+  return Math.abs(next-second)<1e-9?second:next;
+}
 const onCrosswalk=p=>p.active&&!p.schoolStep&&p.platform==null;
 
 export class Simulation {
@@ -225,13 +230,19 @@ export class Simulation {
 
   profile() { return difficulty(this.day,this.timeOfDay,this.mode,this.trafficProfile); }
 
+  blockedByEvent(v) {
+    const e=this.event;
+    if(e?.kind==='turn')return e.phase==='active'&&e.direction===v.direction&&v.turn===1;
+    return e?.kind==='works'&&(e.phase==='clearing'||e.phase==='active')&&e.direction===v.route.exit;
+  }
+
   detourOption() {
     const site=this.event;
-    if(site?.kind!=='works'||!['active','clearing'].includes(site.phase))return null;
+    if(!site||site.kind!=='works'&&site.kind!=='turn')return null;
     let car, route;
     for(const lane of this.lanes){
       const lead=lane.find(v=>v.active&&!v.committed);
-      if(!lead||lead.s<lead.route.entry-7||lead.route.exit!==site.direction||lead.broken>0||lead.crashLeft>0)continue;
+      if(!lead||lead.s<lead.route.entry-7||!this.blockedByEvent(lead)||lead.broken>0||lead.crashLeft>0)continue;
       if(car&&car.wait>=lead.wait)continue;
       const choices=this.routesByDirection[this.directions.indexOf(lead.direction)];
       const alternate=choices.find(r=>r.exit!==site.direction && r.turn!==1);
@@ -241,9 +252,7 @@ export class Simulation {
   }
 
   destinationClear(v) {
-    const e=this.event;
-    if(e?.kind==='works' && (e.phase==='clearing'||e.phase==='active')&&e.direction===v.route.exit)return false;
-    if(e?.phase==='active'&&e.kind==='turn'&&e.direction===v.direction&&v.turn===1)return false;
+    if(this.blockedByEvent(v))return false;
     for (const wreck of this.wrecks) if (wreck.active
       && (wreck.s >= wreck.route.entry - wreck.length && wreck.s <= wreck.route.exitS + wreck.length
         ? this.conflicts[v.route.id][wreck.route.id] || v.route === wreck.route
@@ -287,7 +296,8 @@ export class Simulation {
       }
     }
     this.recording?.capture(this);
-    this.time+=dt; this.stats.playTime=this.time;if(this.tutorial>=3)this.elapsed+=dt;
+    this.time=advanceClock(this.time,dt);this.stats.playTime=this.time;
+    if(this.tutorial>=3)this.elapsed=advanceClock(this.elapsed,dt);
     const oldDay=this.day, oldPhase=this.timeOfDay;
     const cycle=this.mode==='nightRun'?.88+this.elapsed/300:this.mode==='fairRun'?.71+this.elapsed/600:this.elapsed/B.dayDuration+.22;
     this.day=1+Math.floor(cycle); this.timeOfDay=cycle%1; this.stats.day=this.day;
@@ -369,7 +379,7 @@ export class Simulation {
     const def=VEHICLES[v.kind]; v.age+=dt;
     if(v.crashLeft>0) { v.crashLeft-=dt; if(v.crashLeft<=0)v.active=false; return; }
     if(def.emergencyPriority&&!v.emergencyFailed) {
-      v.emergencyLeft=v.order?v.order.due-this.elapsed:v.emergencyLeft-dt;
+      v.emergencyLeft=v.order?v.order.due-this.elapsed:advanceClock(v.emergencyLeft,-dt);
       if(v.order?v.order.status==='missed':v.emergencyLeft<=0) { v.emergencyFailed=true; this.stats.emergencyFailed++; this.stats.score=Math.max(0,this.stats.score-B.emergencyPenalty); this.flow=Math.max(1,this.flow-.35); this.emit('emergencyFailed',v); }
     }
     let limit=Infinity;
@@ -381,7 +391,7 @@ export class Simulation {
         this.emit('reckless',v);
       }
       const runningRed = v.runnerAt !== null && this.time >= v.runnerAt;
-      if (!clear || (!this.signals[v.direction] && !runningRed)) limit=stop;
+      if (v.broken>0 || !clear || (!this.signals[v.direction] && !runningRed)) limit=stop;
     }
     if(index>0) {
       const ahead=lane[index-1];
@@ -419,7 +429,7 @@ export class Simulation {
     if(v.turn&&v.s>v.route.entry-1&&v.s<v.route.exitS)target*=.72;
     const gap=Math.max(0,limit-v.s);
     target=Math.min(target,Math.sqrt(2*def.brake*gap));
-    if(v.broken>0){v.broken-=dt;target=0;}
+    if(v.broken>0){v.broken=Math.max(0,v.broken-dt);target=0;}
     const acceleration=def.accel*(def.bus||def.emergencyPriority?1+this.priorityBoost:1);
     v.speed=Math.max(0,v.speed+clamp(target-v.speed,-def.brake*dt,acceleration*dt));
     v.s=Math.max(v.s,Math.min(v.s+v.speed*dt,limit));
@@ -434,7 +444,7 @@ export class Simulation {
       this.stats[v.direction===0?'northConvoy':'southConvoy']++;v.convoy=false;
     }
     v.held=limit-v.s<1.5||v.broken>0;
-    if(!v.committed&&v.held&&v.speed<1) {v.wait+=dt;this.stats.longestWait=Math.max(this.stats.longestWait,v.wait);}
+    if(!v.committed&&v.held&&v.speed<1) {v.wait=advanceClock(v.wait,dt);this.stats.longestWait=Math.max(this.stats.longestWait,v.wait);}
     v.state=v.broken>0?'Broken':v.s>v.route.exitS?'Leaving':v.committed?'Crossing':v.speed<.1?'Waiting':v.speed<2?'Starting':'Approaching';
     sample(v.route,v.s,v);
     if(v.s>=v.route.length-.05)this.pass(v);
@@ -474,9 +484,9 @@ export class Simulation {
   }
 
   queueHeld(d){
-    if(this.escort)return true;
+    if(this.escort||this.lanes[d].find(v=>v.active&&!v.committed)?.broken>0)return true;
     if(this.tram)return this.tram.release?d%2===1:this.handoff===d;
-    return bridgeHoldsQueue(this,d);
+    return Boolean(bridgeHoldsQueue(this,d));
   }
 
   updateQueues(dt) {
@@ -486,12 +496,14 @@ export class Simulation {
       if(q.count)q.average/=q.count;
       this.stats.longestQueue=Math.max(this.stats.longestQueue,q.count);
       const critical=Math.min(B.jamLength,(this.map.extent-this.map.entry-B.stopMargin)*.83);
-      if(q.length>=critical&&this.queueHeld(d))continue;
+      q.held=q.length>=critical&&this.queueHeld(d);
+      if(q.held)continue;
       if(q.length>=critical) {
         if(q.jam===0)this.emit('jam',{direction:d});
         // Signal immediately, but only count a jam that lasts a full second against gold.
-        if(q.jam<1&&q.jam+dt>=1)this.stats.jams++;
-        q.jam+=dt;
+        const next=advanceClock(q.jam,dt);
+        if(q.jam<1&&next>=1)this.stats.jams++;
+        q.jam=next;
       }
       else {if(q.jam>0)this.emit('jamResolved',{direction:d});q.jam=0;}
       if(q.jam>=this.jamLimit&&!this.invulnerable){this.jamDirection=d;this.end('jam');return;}
@@ -756,8 +768,10 @@ export class Simulation {
     if(e.phase!=='active') {
       e.phase='active';e.remaining=B.eventDuration-(e.kind==='broken'?this.towDiscount:e.kind==='works'?this.recoveryDiscount:0);
       if(e.kind==='broken') {
-        const v=this.vehicles.find(v=>v.active&&!v.committed&&v.direction===e.direction)??this.spawn(e.direction,'car',0);
-        if(v)v.broken=e.remaining;
+        let lead;
+        for(const v of this.vehicles)if(v.active&&!v.committed&&v.direction===e.direction&&(!lead||v.s>lead.s))lead=v;
+        lead??=this.spawn(e.direction,'car',0);
+        if(lead)lead.broken=e.remaining;
       }
       if(e.kind==='wave')this.waitingPeople[e.direction]=Math.min(16,this.waitingPeople[e.direction]+8);
       this.emit('eventStarted',e);

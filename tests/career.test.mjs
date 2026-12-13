@@ -102,7 +102,7 @@ test('signed timetables, including both stars, pay once and replay unchanged aft
     const p=new Progress(),signedBefore=mode==='fairRun'?4:3;
     p.data.contracts[mode]=signedBefore;
     const g=new Simulation({mode,seed:job.seed+signedBefore,signedBefore});
-    playBot(g);
+    playBot(g,undefined,{decisionTicks:mode==='fairRun'?24:12});
     assert.equal(g.reason,'complete',mode);assert.equal(g.stats.requiredRuns,2);
     const r=p.finish(g);
     assert.equal(r.fee,job.fee+12);assert.equal(p.finish(g),r);

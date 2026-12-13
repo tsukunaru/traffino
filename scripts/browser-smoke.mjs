@@ -19,7 +19,7 @@ const root=resolve('dist'),mime={'.html':'text/html','.js':'text/javascript','.c
 const server=createServer(async(req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;if(path==='/sdk.js'){res.writeHead(200,{'content-type':'text/javascript'});res.end('/* local fallback */');return;}if(path==='/favicon.ico'){res.writeHead(204);res.end();return;}const file=resolve(root,'.'+(path==='/'?'/index.html':decodeURIComponent(path)));if(!file.startsWith(root+sep))throw Error('path');res.writeHead(200,{'content-type':mime[extname(file)]??'text/plain','cache-control':'no-store'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
 if (!desktop) await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=desktop?null:`http://127.0.0.1:${server.address().port}/`,profile=await mkdtemp(join(tmpdir(),'traffino-qa-'));
-const chrome=spawn(desktop||process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[...(desktop?['--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion']:['--headless=new']),'--no-first-run','--no-default-browser-check',...(native?['--use-angle=d3d11']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--remote-debugging-port=0',`--user-data-dir=${profile}`,...(desktop?[]:['about:blank'])],{windowsHide:true,stdio:'ignore'});
+const chrome=spawn(desktop||process.env.CHROME_PATH||'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',[...(desktop?['--disable-backgrounding-occluded-windows','--disable-features=CalculateNativeWinOcclusion']:['--headless=new']),'--mute-audio','--no-first-run','--no-default-browser-check',...(native?['--use-angle=d3d11']:['--use-angle=swiftshader','--enable-unsafe-swiftshader']),'--remote-debugging-port=0',`--user-data-dir=${profile}`,...(desktop?[]:['about:blank'])],{windowsHide:true,stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let socket,cdp,evaluate;const errors=[],checks=[];
 try {
   let endpoint;
@@ -345,6 +345,18 @@ try {
     await touch('touchStart',zebra);await touch('touchEnd');await sleep(100);
     check('a second tap on the occupied crossing cannot open the road',await evaluate('!__traffino.game.signals[0]'));
     await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});await viewport(1280,720);
+    await evaluate(`(()=>{const g=__traffino.game;g.clearTraffic();g.spawn(0,'car',1);
+      for(let i=0;i<300;i++)g.tick();
+      g.triggerEvent('turn',0);g.updateEvent(g.warningSeconds);})()`);
+    await wait('!document.querySelector("#detour").hidden');
+    for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,code:'KeyR',key:'r',windowsVirtualKeyCode:82});
+    await wait('document.querySelector("#detour").hidden');
+    check('R redirects a banned turn without opening the road',await evaluate('__traffino.game.lanes[0][0].turn===0&&!__traffino.game.signals[0]'));
+    await evaluate(`(()=>{const g=__traffino.game;g.updateEvent(g.event.remaining);
+      for(let i=0;i<600&&!g.queues[0].jam;i++){if(i%30===0)g.spawn(0,'car',0);g.tick();}
+      g.triggerEvent('broken',0);g.updateEvent(g.warningSeconds);})()`);
+    await wait('document.querySelector("#road-0 .jam-count").textContent.startsWith("Ⅱ")');
+    check('only the blocked lane shows a paused jam',await evaluate('document.querySelectorAll(".jam-count:not(:empty)").length===1&&__traffino.game.queues[0].held'));
     await evaluate('__traffino.start("highway")');await sleep(300);
     const bank=await point(0,19),bridge=await point(0,0);
     await drag(bank,bridge);await mouse('mouseReleased',bridge);await signals('0010','south bridge approach');
@@ -383,7 +395,13 @@ try {
     await click('[data-action="settings"]');
     await evaluate('const slider=document.querySelector("[data-setting=music]");slider.value=.2;slider.dispatchEvent(new Event("input",{bubbles:true}))');
     check('mixer fill follows the saved setting',await evaluate('slider.style.getPropertyValue("--level")==="20%"&&slider.nextElementSibling.value==="20%"&&__traffino.progress.data.settings.music===.2'));
-    await click('[data-action="back"]');await click('[data-action="continue"]');await click('[data-action="reply"][data-value="duty"]');
+    await evaluate('const profile=__traffino.progress;profile.data.coins=111;profile.save();const disk=profile.storage;profile.storage={setItem(){throw Error("disk full")}};');
+    await click('[data-action="reset"]');await click('[data-action="confirmReset"]');
+    check('failed reset preserves career and settings screen',await evaluate('profile.data.coins===111&&__traffino.screen==="settings"&&!document.querySelector(".confirm-overlay")'));
+    await evaluate('profile.storage=disk');
+    await click('[data-action="reset"]');await click('[data-action="confirmReset"]');
+    check('successful reset keeps language and mixer preferences',await evaluate('__traffino.screen==="menu"&&profile.data.coins===0&&profile.data.settings.music===.2&&profile.data.settings.language==="en"'));
+    await click('[data-action="continue"]');await click('[data-action="reply"][data-value="duty"]');
     check('original dialogue and replies',await evaluate('!!document.querySelector(".conversation .speech-balloon")&&!!document.querySelector(".reply-choice.ready svg")&&!document.querySelector(".brief-stage .art-icon")'));
     check('no runtime errors',!errors.length);console.log('Interface PASS',checks);
   }else if(process.argv.includes('--audio')){
@@ -580,6 +598,8 @@ try {
       return !el.hidden&&getComputedStyle(el).pointerEvents==='none'&&Math.abs(box.left+box.width/2-p.x)<3&&Math.abs(box.bottom-p.y)<3;
     })()`));
     await sleep(220);await shot('marked-run','webp');
+    await evaluate('solveDuty(__traffino.game,g=>g.vehicles.some(v=>v.active&&v.order?.required&&v.committed));__traffino.ui.updateHUD()');
+    check('the star follows a bus through the junction without marking the next driver',await evaluate('document.querySelector("#road-2 .order-tag").hidden&&!document.querySelector("#marked-vehicle").hidden'));
     await evaluate('solveDuty(__traffino.game)');await wait('document.querySelector(".results")');
     check('completed job shows the next assignment and pays one extra fee',await evaluate('__traffino.reward.fee===14&&__traffino.game.stats.requiredRuns===1&&__traffino.progress.data.contracts.schoolRun===2&&document.querySelector(".results .marked-notice b").textContent.includes("Север")'));
     await sleep(300);await shot('marked-next','webp');
@@ -645,6 +665,9 @@ try {
         rows[2].textContent.includes("1 / 2")&&document.querySelector(".review-speech p").textContent.includes("0:25");
     })()`));
     await shot('shift-review','webp');
+    await click('.ready-reward');
+    check('the report opens the shift rewards it counted',await evaluate('document.querySelector(".tabs .active")?.dataset.value==="session"&&!!document.querySelector(\'[data-action=claim][data-value="cars:session"]:enabled\')'));
+    await click('[data-action="back"]');await wait('document.querySelector(".review-quotas")');
     for(const [w,h] of [[320,568],[568,320]]){
       await viewport(w,h);
       check('review fits '+w+'x'+h,await evaluate(`(()=>{const p=document.querySelector('.results'),b=p.querySelector('[data-action=retry]');b.focus();const r=b.getBoundingClientRect();return p.scrollWidth<=p.clientWidth+1&&r.top>=0&&r.bottom<=innerHeight;})()`));
@@ -1351,6 +1374,12 @@ try {
   check('gameplay stop on pause',await evaluate('__sdkQA.stops>=1'));
   if(!production)check('simulation frozen on pause',await evaluate('__traffino.game.time')===pausedTime);
   await evaluate('__sdkListeners.game_api_pause();__sdkListeners.game_api_resume();');check('SDK resume preserves manual pause',await evaluate('!!document.querySelector(".pause-card")'));
+  await click('[data-action="finish"]');
+  await evaluate('window.dispatchEvent(new Event("blur"))');
+  check('switching windows keeps the confirmation and locks resume',await evaluate('!!document.querySelector(".confirm-overlay")&&document.querySelector("[data-action=resume]").disabled'));
+  await evaluate('window.dispatchEvent(new Event("focus"))');
+  check('returning keeps focus on cancel and unlocks resume',await evaluate('document.activeElement.dataset.action==="cancelConfirm"&&!document.querySelector("[data-action=resume]").disabled'));
+  await click('[data-action="cancelConfirm"]');
   await click('[data-action="photo"]');await wait('document.querySelector(".photo-controls")');await click('[data-action="hidePhoto"]');
   check('photo hides the entire interface',await evaluate('getComputedStyle(document.querySelector(".photo-controls")).display==="none"&&getComputedStyle(document.querySelector(".photo-reveal")).display==="none"'));
   await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:600,y:350,button:'left',clickCount:1});await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:600,y:350,button:'left',clickCount:1});await wait('!document.querySelector(".photo-hidden")');await click('[data-action="exitPhoto"]');await click('[data-action="settings"]');

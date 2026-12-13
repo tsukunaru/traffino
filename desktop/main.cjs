@@ -40,6 +40,11 @@ else {
     Menu.setApplicationMenu(null);
     const win = new BrowserWindow({ width: 1366, height: 800, minWidth: 800, minHeight: 500,
       backgroundColor: '#f4e9d3', title: 'Traffino', webPreferences: { preload:path.join(__dirname,'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    // Silence test launches before navigation without touching the player's mixer.
+    if(process.env.TRAFFINO_TEST_EXE||app.commandLine.hasSwitch('mute-audio')){
+      win.webContents.setAudioMuted(true);
+      if(!win.webContents.isAudioMuted())throw Error('Unable to mute test window');
+    }
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
     win.webContents.on('before-input-event', (e, input) => {

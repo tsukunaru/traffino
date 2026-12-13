@@ -49,10 +49,17 @@ export class PauseState {
   constructor(change = () => {}) { this.reasons=new Set(); this.change=change; }
   set(reason, active) { const before=this.paused; if(active)this.reasons.add(reason); else this.reasons.delete(reason); if(before!==this.paused)this.change(this.paused); }
   get paused() { return this.reasons.size>0; }
+  get externallyPaused() { return [...this.reasons].some(r=>r!=='screen'); }
 }
 export class InputCommands {
   constructor() { this.queue=[]; }
-  push(type, direction) { if(this.queue.length<16)this.queue.push({type,direction}); }
+  push(type, direction) {
+    if(this.queue.length>=16){
+      if(type!=='stopAll')return;
+      this.queue.pop();
+    }
+    this.queue.push({type,direction});
+  }
   drain(game) { for(const cmd of this.queue) game.command(cmd); this.queue.length=0; }
   clear() { this.queue.length=0; }
 }

@@ -25,6 +25,8 @@ export function playBot(game,stopWhen=()=>false,{pedestrianGoal,decisionTicks=12
         const school=game.mode==='schoolRun'&&game.pedestrianHead[0]<3;
         const needed=(pedestrianGoal?.(game.duty.number)??people)-game.dutyRecord().pedestrians;
         if(!game.platoon&&(school||needed>0&&game.waitingPeople.reduce((sum,n)=>sum+n,0)>=needed)&&game.queues.every(q=>q.count<2))pedRequested=true;
+        // A queue can turn critical while the last vehicles are clearing for a pedestrian phase.
+        if(pedRequested&&game.queues.some(q=>q.jam>0))pedRequested=false;
         if(pedRequested) {
           if(!game.vehicles.some(v=>v.active&&v.committed)){for(let d=0;d<4;d++)game.command({type:'pedestrian',direction:d});pedUntil=game.time+8;pedRequested=false;}
         } else {

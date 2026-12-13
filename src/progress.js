@@ -82,28 +82,34 @@ export function selectSave(a,b) {
 export class Progress {
   constructor({storage=undefined,cloud=()=>{},now=()=>Date.now(),warn=()=>{}}={}) {
     this.storage=storage;this.cloud=cloud;this.now=now;this.warn=warn;this.last={};this.resetPayroll();this.readOnly=false;
-    let primary=null,backup=null;
-    try {
-      const raw=storage?.getItem(SAVE_KEY); primary=parseSave(raw);backup=parseSave(storage?.getItem(SAVE_KEY+'.backup'));
-      if(raw&&!primary) {
-        this.readOnly=futureSave(raw);
-        warn(this.readOnly?'saveFuture':'saveRecovered');
-      }
-    }catch{this.readOnly=true;warn('saveUnavailable');}
-    this.data=selectSave(primary,backup);this.rollDaily();
-    if(storage===null)warn('saveUnavailable');
+    const read=key=>{
+      try{return storage?.getItem(key);}
+      catch{this.readOnly=true;}
+    };
+    const raw=read(SAVE_KEY),copy=read(SAVE_KEY+'.backup');
+    const primary=parseSave(raw),backup=parseSave(copy);
+    this.data=selectSave(primary,backup);
+    this.fromBackup=this.data===backup;
+    if(futureSave(raw)||futureSave(copy)){this.readOnly=true;warn('saveFuture');}
+    else if(this.readOnly||storage===null)warn('saveUnavailable');
+    else if(raw&&!primary)warn(backup?'saveRecovered':'saveDamaged');
+    this.rollDaily();
   }
   rollDaily() {
     const date=new Date(this.now()).toISOString().slice(0,10);
     if(this.data.daily.date!==date)this.data.daily={date,progress:{},claimed:[]};
   }
-  save() {
+  save(rotate=true) {
     if(this.readOnly)return false;
     const s=this.data;s.revision++;s.updatedAt=Math.max(s.updatedAt,this.now());const text=JSON.stringify(s);
-    try {const old=this.storage?.getItem(SAVE_KEY);if(parseSave(old))this.storage?.setItem(SAVE_KEY+'.backup',old);}catch{} // A full backup quota must not prevent replacing the primary save.
+    // Never rotate an older primary over the copy we just recovered from.
+    if(rotate&&!this.fromBackup){
+      try {const old=this.storage?.getItem(SAVE_KEY);if(parseSave(old))this.storage.setItem(SAVE_KEY+'.backup',old);}
+      catch{} // A full backup quota must not prevent replacing the primary save.
+    }
     try {if(this.storage===null)throw Error('storage');this.storage?.setItem(SAVE_KEY,text);}
     catch{this.dirty=true;this.warn('saveUnavailable');return false;}
-    this.dirty=false;this.cloud(text);return true;
+    this.fromBackup=false;this.dirty=false;this.cloud(text);return true;
   }
   purchase(change) {
     if(this.readOnly)return false;
@@ -118,7 +124,7 @@ export class Progress {
     this.payroll = { bestStreak:0, streakBonus:0, paidCars:0, completion:0, wages:0, premium:0, clean:0, plan:0, bonus:0, coins:0, periods:0 };
     this.finishedReward = null;
   }
-  start() {this.previousBest={...this.data.best};this.last={};this.resetPayroll();this.data.session={progress:{},claimed:[]};this.rollDaily();this.save();}
+  start() {this.last={};this.resetPayroll();this.data.session={progress:{},claimed:[]};this.rollDaily();this.save();}
   seen(v) {const c=this.data.collection[v.kind]??={seen:0,passed:0};c.seen++;}
   passed(v) {const c=this.data.collection[v.kind]??={seen:1,passed:0};c.passed++;}
   sync(stats,mode,persist=true) {
@@ -126,9 +132,10 @@ export class Progress {
     for(const [key,value] of Object.entries(stats)) {
       if(['totalWait','averageWait'].includes(key))continue;
       const max=['maxFlow','day','longestWait','longestQueue'].includes(key);
-      const delta=Math.max(0,value-(this.last[key]??0));
+      const change=value-(this.last[key]??0);
+      const delta=key==='score'?change:Math.max(0,change);
       s.totals[key]=max?Math.max(s.totals[key]??0,value):(s.totals[key]??0)+delta;
-      s.daily.progress[key]=max?Math.max(s.daily.progress[key]??0,value):(s.daily.progress[key]??0)+delta;
+      s.daily.progress[key]=max?Math.max(s.daily.progress[key]??0,value):Math.max(0,(s.daily.progress[key]??0)+delta);
       s.session.progress[key]=max?Math.max(s.session.progress[key]??0,value):(s.session.progress[key]??0)+delta;
       if (key === 'passed') {
         s.reputation += delta * B.reputationPerCar;
@@ -136,7 +143,7 @@ export class Progress {
       if(key==='emergencyPassed')s.reputation+=delta*B.emergencyReputation;
       this.last[key]=value;
     }
-    s.best[mode]=Math.max(s.best[mode],stats.score);if(persist)this.save();
+    if(persist)this.save();
   }
   // Each numbered duty is settled once. A closed interval of an open-ended run survives quitting.
   settle(record, bonus, qualified) {
@@ -177,9 +184,10 @@ export class Progress {
     if (this.finishedReward) return this.finishedReward;
     const job=game.mode==='story'?'shift'+game.shift:game.highway?
       bridgeJobs[game.map.lift?'river':game.contract?'freight':game.highway.kind]:game.mode;
-    const previousBest=(this.previousBest??this.data.best)[job];
+    const previousBest=this.data.best[job];
     this.sync(game.stats,game.mode,false);
-    this.data.best[job]=Math.max(previousBest,game.stats.score,this.data.best[job]);
+    this.data.best[game.mode]=Math.max(this.data.best[game.mode],game.stats.score);
+    this.data.best[job]=Math.max(previousBest,game.stats.score);
     this.data.runs++;
     let medal=0, bonus=B.completionCoins;
     if(game.reason==='complete') {
@@ -305,5 +313,19 @@ export class Progress {
     return this.endlessUnlocked && this.data.reputation>=district.unlock;
   }
   get endlessUnlocked() {return this.data.story[0]>0;}
-  reset() {this.readOnly=false;this.data=freshSave();this.last={};this.resetPayroll();this.rollDaily();try{this.storage?.removeItem(SAVE_KEY+'.backup');this.storage?.removeItem(SAVE_KEY);}catch{}this.save();}
+  reset() {
+    if(this.readOnly)return false;
+    const previous=this.data;
+    const {settings,revision,updatedAt}=previous;
+    this.data={...freshSave(),settings,revision,updatedAt};
+    this.rollDaily();
+    if(!this.save(false)){this.data=previous;return false;}
+    this.last={};this.resetPayroll();
+    try{this.storage?.removeItem(SAVE_KEY+'.backup');}
+    catch{
+      try{this.storage.setItem(SAVE_KEY+'.backup',JSON.stringify(this.data));}
+      catch{return 'backupNotCleared';}
+    }
+    return 'resetDone';
+  }
 }

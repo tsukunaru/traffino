@@ -60,13 +60,22 @@ test('physical queues cause independent jam timers, including long vehicles',()=
     assert.equal(g.reason,'jam',kind);assert.ok(g.queues[0].jam>0);assert.ok(g.queues[1].jam>0);
   }
 });
+test('hardcore jam expires on the last tick of the grace period',()=>{
+  const g=isolated({mode:'hardcore'});
+  for(let i=0;i<600&&!g.queues[0].jam;i++){if(i%30===0)g.spawn(0,'car',0);g.tick();}
+  run(g,g.jamLimit-2*B.step);
+  assert.ok(g.running);g.tick();assert.equal(g.reason,'jam');
+});
 test('opening a jammed approach during grace clears the countdown',()=>{
   const g=isolated();for(let i=0;i<1800&&!g.queues[0].jam;i++){if(i%30===0)g.spawn(0,'car',0);g.tick();}
   assert.ok(g.queues[0].jam>0);g.command({type:'toggle',direction:0});run(g,8);assert.ok(g.running);assert.equal(g.queues[0].jam,0);
 });
 test('emergencies award success and timeout exactly once',()=>{
   const pass=isolated();pass.signals[0]=true;pass.spawn(0,'ambulance',0);run(pass,15);assert.equal(pass.stats.emergencyPassed,1);
-  const fail=isolated();fail.spawn(0,'ambulance',0);run(fail,35);assert.equal(fail.stats.emergencyFailed,1);assert.equal(fail.stats.emergencyPassed,0);
+  const fail=isolated();fail.spawn(0,'ambulance',0);run(fail,fail.emergencyLimit-B.step);
+  assert.equal(fail.stats.emergencyFailed,0);
+  fail.tick();assert.equal(fail.stats.emergencyFailed,1);
+  run(fail,10);assert.equal(fail.stats.emergencyFailed,1);assert.equal(fail.stats.emergencyPassed,0);
 });
 test('pedestrians are pooled and share collision responsibility',()=>{
   const g=isolated();g.waitingPeople[0]=4;g.cross(0);assert.equal(g.waitingPeople[0],0);
@@ -97,6 +106,47 @@ test('work crews wait for the outgoing lane to drain and dispatch gear shortens 
   }
 });
 
+test('a breakdown pauses only its blocked queue and the existing countdown resumes after repairs',()=>{
+  const g=isolated();
+  for(let i=0;i<600&&!g.queues[0].jam;i++){if(i%30===0)g.spawn(0,'car',0);g.tick();}
+  const q=g.queues[0],before=q.jam;
+  assert.ok(before>0);
+  g.triggerEvent('broken',0);g.updateEvent(g.warningSeconds);
+  const repaired=g.lanes[0][0];
+  run(g,B.eventDuration-2);
+  assert.ok(g.running&&q.held);assert.equal(q.jam,before);
+  assert.equal(g.queueHeld(1),false);
+  run(g,3);
+  assert.ok(!q.held&&q.jam>before);
+  g.command({type:'toggle',direction:0});run(g,6);
+  assert.ok(g.running&&repaired.committed);assert.equal(q.jam,0);
+});
+
+test('a breakdown selects the front vehicle even when a follower reuses an older slot',()=>{
+  const g=isolated(),slot=g.spawn(1,'car',0),lead=g.spawn(0,'bus',0);
+  slot.active=false;
+  const stop=lead.route.entry-B.stopMargin-lead.length/2;
+  lead.s=stop-.05;lead.speed=4;
+  const follower=g.spawn(0,'taxi',0);
+  assert.ok(follower.id<lead.id);
+  g.command({type:'direct',direction:0});
+  g.triggerEvent('broken',0);g.updateEvent(g.warningSeconds);
+  run(g,1);
+  assert.ok(lead.broken>0&&lead.s<=stop&&!lead.committed);
+  assert.equal(follower.broken,0);
+});
+
+test('a driver already waiting to turn left can be sent straight when a ban takes effect',()=>{
+  const g=isolated(),car=g.spawn(0,'car',1);
+  run(g,5);g.triggerEvent('turn',0);
+  assert.equal(g.detourOption(),null);
+  g.updateEvent(g.warningSeconds);g.command({type:'toggle',direction:0});run(g,1);
+  assert.ok(!car.committed);
+  assert.equal(g.detourOption()?.car,car);
+  g.command({type:'detour',direction:car.serial});run(g,1);
+  assert.equal(car.turn,0);assert.ok(car.committed);assert.equal(g.detourOption(),null);
+});
+
 test('a works detour reroutes only the offered lead car and still requires a green signal',()=>{
   const g=isolated();g.triggerEvent('works',2);g.updateEvent(4);g.updateEvent(.1);
   const car=g.spawn(0,'car',0);run(g,6);
@@ -119,6 +169,32 @@ test('pause reasons compose; clearing an ad never clears a manual pause',()=>{
   const changes=[],p=new PauseState(v=>changes.push(v));p.set('user',true);p.set('ad',true);p.set('ad',false);assert.ok(p.paused);p.set('user',false);assert.ok(!p.paused);assert.deepEqual(changes,[true,false]);
   const q=new InputCommands(),g=isolated();for(let i=0;i<1000;i++)q.push('toggle',0);assert.equal(q.queue.length,16);q.drain(g);assert.equal(g.signals[0],false);
 });
+test('all-stop reaches the junction even when the input queue is full',()=>{
+  const q=new InputCommands(),g=isolated();
+  for(let i=0;i<16;i++)q.push('direct',2);
+  q.push('stopAll');q.drain(g);
+  assert.ok(!g.signals.some(Boolean));
+  assert.equal(g.pendingGreen,null);
+});
+
+test('one minute is exactly 3600 ticks and a delivery on the deadline still counts',()=>{
+  const shift=isolated({mode:'story',shift:0});
+  shift.tutorial=4;
+  run(shift,60);
+  assert.equal(shift.running,false);
+  assert.equal(shift.elapsed,60);
+  const g=isolated({mode:'dockRun',signedBefore:3});
+  const first=g.requiredOrders[0];
+  run(g,first.at);
+  assert.equal(first.status,'enroute');
+  run(g,first.due-first.at-B.step);
+  const truck=g.vehicles.find(v=>v.order===first);
+  truck.s=truck.route.length-.01;truck.committed=true;
+  g.tick();
+  assert.equal(g.elapsed,first.due);
+  assert.equal(first.status,'delivered');
+});
+
 test('versioned saves validate, migrate, recover and do not overwrite future data',()=>{
   const storage=memory(),s=freshSave();s.coins=120;s.version=1;assert.equal(parseSave(JSON.stringify(s)).version,freshSave().version);
   assert.equal(parseSave('{bad'),null);assert.equal(parseSave({version:30}),null);assert.equal(parseSave({...s,coins:-12}).coins,0);
